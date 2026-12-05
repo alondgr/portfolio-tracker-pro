@@ -37,9 +37,21 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL || 'https://placeholder.supabase.co' }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY || '' }}
-        # Note: Any unattended Supabase CLI v3 commands in CI must pass --remote --yes.
+          # Supabase CLI v3: Ensure non-interactive mode (SUPABASE_YES=1) and avoid legacy SUPABASE_PROJECT_ID / SUPABASE_DB_URL env vars that override config.toml/--remote.
+          SUPABASE_YES: '1'
         # Scoped PAT Policy (Nov 12, 2026): Health scanners use read-only scopes; production branch merges require 'Production Branches: Read-write'.
         run: npm run test:health --if-present
+
+      - name: Verify Schema Drift (--strict-coverage)
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN || '' }}
+          SUPABASE_YES: '1'
+        run: |
+          if [ -n "$SUPABASE_ACCESS_TOKEN" ]; then
+            npx supabase db diff --remote --strict-coverage || echo "::warning::Schema drift detected between local migrations and remote database"
+          else
+            echo "Skipping remote pg-delta --strict-coverage check (SUPABASE_ACCESS_TOKEN not configured)."
+          fi
 
       - name: Create System Maintenance Ticket (GitHub Issue)
         uses: peter-evans/create-issue-from-file@v6

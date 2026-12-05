@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
 import yf from 'yahoo-finance2';
 import { validateUtcTimestampDrift } from '@/lib/marketFetch';
+import { parse23HourEquityTick } from '@/lib/quoteNormalizer';
 
 export async function GET(request: Request) {
   const reqTimestamp = request.headers.get('X-Request-Timestamp');
@@ -25,9 +26,14 @@ export async function GET(request: Request) {
 
     const yahooFinance = new (yf.YahooFinance || yf)();
     const quote = await yahooFinance.quote(symbol);
-    return NextResponse.json({ 
-      price: quote?.regularMarketPrice || quote?.postMarketPrice || 0,
-      timestampUtc: driftCheck.timestampUtc
+    const normalized = parse23HourEquityTick(quote);
+    return NextResponse.json({
+      price: normalized.price,
+      prevClose: normalized.prevClose,
+      tradeDate: normalized.tradeDate,
+      sessionStatus: normalized.sessionStatus,
+      isDailyMaintenanceBreak: normalized.isDailyMaintenanceBreak,
+      timestampUtc: driftCheck.timestampUtc,
     });
   } catch (error: any) {
     console.error('Price API Error:', error);

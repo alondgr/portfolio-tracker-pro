@@ -3,6 +3,7 @@ import { auth } from '@clerk/nextjs/server';
 import yf from 'yahoo-finance2';
 import { validateUtcTimestampDrift } from '@/lib/marketFetch';
 import { evaluateQuoteFreshness, normalizeTradingSession } from '@/lib/marketSession';
+import { parse23HourEquityTick } from '@/lib/quoteNormalizer';
 
 export const dynamic = 'force-dynamic';
 
@@ -56,6 +57,7 @@ export async function GET(request: Request) {
     const quotes = await yahooFinance.quote(symbols);
     
     let results = (Array.isArray(quotes) ? quotes : [quotes]).map((q: any) => {
+      const normalized = parse23HourEquityTick(q);
       const sessionState = normalizeTradingSession(q.marketState);
       const rawTime = q.regularMarketTime
         ? new Date(q.regularMarketTime).toISOString()
@@ -63,11 +65,15 @@ export async function GET(request: Request) {
       const freshness = evaluateQuoteFreshness(rawTime, sessionState);
 
       return {
-        symbol: q.symbol,
-        price: q.regularMarketPrice || q.postMarketPrice || 0,
-        change: q.regularMarketChangePercent || 0,
-        changeAbs: q.regularMarketChange || 0,
-        name: q.shortName || q.symbol,
+        symbol: normalized.ticker,
+        price: normalized.price,
+        prevClose: normalized.prevClose,
+        change: q.regularMarketChangePercent ?? normalized.dailyChangePct,
+        changeAbs: q.regularMarketChange ?? normalized.dailyChange,
+        tradeDate: normalized.tradeDate,
+        isDailyMaintenanceBreak: normalized.isDailyMaintenanceBreak,
+        sessionStatus: normalized.sessionStatus,
+        name: q.shortName || normalized.ticker,
         currency: q.currency || 'USD',
         sessionState,
         isQuoteStale: freshness.isStale,

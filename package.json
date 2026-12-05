@@ -13,13 +13,15 @@
     "test": "node --import tsx --test \"tests/**/*.test.ts\"",
     "test:health": "node scripts/health-scanner.js",
     "db:types:remote": "npx supabase gen types typescript --remote > src/types/database.types.ts",
-    "db:push:remote": "npx supabase db push --remote --yes"
+    "db:push:remote": "npx supabase db push --remote --yes",
+    "db:diff:strict": "npx supabase db diff --remote --strict-coverage",
+    "db:schema:sync": "npx supabase db schema declarative sync"
   },
   "dependencies": {
     "@clerk/nextjs": "^7.8.3",
     "@prisma/adapter-pg": "^7.10.0",
     "lucide-react": "^1.35.0",
-    "next": "^16.4.5",
+    "next": "^16.5.0",
     "pg": "^8.23.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
