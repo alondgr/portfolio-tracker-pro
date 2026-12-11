@@ -4,6 +4,7 @@ import {
   computeActiveTradeDateET,
   parse23HourEquityTick,
   resolve23HourSessionStatus,
+  resolveQuoteTickTimestampIso,
 } from '../src/lib/quoteNormalizer';
 
 test('parse23HourEquityTick anchors strictly to trade_date and previous_close without reading execution_date', () => {
@@ -66,4 +67,39 @@ test('computeActiveTradeDateET rolls trade date forward at 9:00 PM ET unless pre
     sundayOvernight
   );
   assert.equal(preHolidayStatus.state, 'WEEKEND_HOLIDAY_CLOSED');
+});
+
+test('parse23HourEquityTick prefers extended prices during LIVE_OVERNIGHT and detects DAILY_BREAK alias', () => {
+  const overnightTick = parse23HourEquityTick({
+    symbol: 'NVDA',
+    regularMarketPrice: 150,
+    postMarketPrice: 154.5,
+    regularMarketPreviousClose: 148,
+    marketState: 'OVERNIGHT',
+  });
+  assert.equal(overnightTick.price, 154.5);
+  assert.equal(overnightTick.dailyChange, 6.5);
+  assert.equal(overnightTick.isDailyMaintenanceBreak, false);
+
+  const breakTick = parse23HourEquityTick({
+    symbol: 'PLTR',
+    regularMarketPrice: 72,
+    marketState: 'DAILY_BREAK',
+  });
+  assert.equal(breakTick.isDailyMaintenanceBreak, true);
+  assert.equal(breakTick.sessionStatus.state, 'DAILY_BREAK');
+});
+
+test('resolveQuoteTickTimestampIso prefers postMarketTime over stale regularMarketTime during LIVE_OVERNIGHT', () => {
+  const staleRegular = new Date('2026-12-07T21:00:00Z');
+  const freshOvernight = new Date('2026-12-08T02:30:00Z');
+  const iso = resolveQuoteTickTimestampIso(
+    {
+      marketState: 'OVERNIGHT',
+      regularMarketTime: staleRegular,
+      postMarketTime: freshOvernight,
+    },
+    { state: 'LIVE_OVERNIGHT', activeTradeDate: '2026-12-08' }
+  );
+  assert.equal(iso, freshOvernight.toISOString());
 });

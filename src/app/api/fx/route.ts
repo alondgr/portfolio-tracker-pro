@@ -11,6 +11,8 @@ let lastGoodFxCache: CachedQuoteResult<FxPayload> | null = {
   lastGoodTimestamp: Date.now(),
 };
 
+export const dynamic = 'force-dynamic';
+
 export async function GET() {
   try {
     const headers: Record<string, string> = {};
@@ -22,7 +24,7 @@ export async function GET() {
       () =>
         fetch('https://api.exchangerate-api.com/v4/latest/USD', {
           headers,
-          next: { revalidate: 120 }, // 2-min cache
+          next: { revalidate: 120, tags: ['live-fx'] }, // 2-min cache bounded against Next.js 16.5 durable cache
         }),
       lastGoodFxCache
     );

@@ -1,6 +1,6 @@
 import { fetchWithUtcAuth } from './marketFetch';
 
-export type TradingSession = 'REGULAR' | 'EXTENDED_OVERNIGHT' | 'CLOSED';
+export type TradingSession = 'REGULAR' | 'EXTENDED_OVERNIGHT' | 'DAILY_BREAK' | 'CLOSED';
 
 /**
  * Post-Nov 13, 2026 consolidated EOD settlement window:
@@ -15,7 +15,10 @@ export const EOD_SNAPSHOT_CRON_UTC = '30 1 * * 2-6';
  */
 export function normalizeTradingSession(rawState?: string | null): TradingSession {
   const upper = (rawState || '').toUpperCase();
-  if (upper === 'REGULAR') {
+  if (upper === 'BREAK_20_21_ET' || upper === 'DAILY_BREAK') {
+    return 'DAILY_BREAK';
+  }
+  if (upper === 'REGULAR' || upper === 'LIVE_REGULAR') {
     return 'REGULAR';
   }
   if (
@@ -24,6 +27,7 @@ export function normalizeTradingSession(rawState?: string | null): TradingSessio
     upper === 'POST' ||
     upper === 'POSTPOST' ||
     upper === 'OVERNIGHT' ||
+    upper === 'LIVE_OVERNIGHT' ||
     upper === 'EXTENDED_OVERNIGHT'
   ) {
     return 'EXTENDED_OVERNIGHT';
@@ -41,7 +45,12 @@ export function evaluateQuoteFreshness(
 ): { isStale: boolean; label: string } {
   const ageMs = Date.now() - new Date(lastTickIso).getTime();
 
-  // Respect explicit API session status ahead of Dec 6 23-hour trading rollout
+  // Distinguish the daily 8:00-9:00 PM ET maintenance pause from full market close
+  if (sessionState === 'DAILY_BREAK') {
+    return { isStale: false, label: 'Daily Maintenance Break (8-9 PM ET)' };
+  }
+
+  // Respect explicit API session status for 23-hour weekday trading
   if (sessionState === 'CLOSED') {
     return { isStale: false, label: 'Market Closed (Last Close)' };
   }

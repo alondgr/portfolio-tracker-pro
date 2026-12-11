@@ -3,12 +3,16 @@ import { auth } from '@clerk/nextjs/server';
 import yf from 'yahoo-finance2';
 import { validateUtcTimestampDrift } from '@/lib/marketFetch';
 import { evaluateQuoteFreshness, normalizeTradingSession } from '@/lib/marketSession';
-import { parse23HourEquityTick } from '@/lib/quoteNormalizer';
+import {
+  computeActiveTradeDateET,
+  parse23HourEquityTick,
+  resolveQuoteTickTimestampIso,
+} from '@/lib/quoteNormalizer';
 
 export const dynamic = 'force-dynamic';
 
 const QUOTE_CACHE_TTL_MS = 60 * 1000;
-const quoteBatchCache = new Map<string, { timestamp: number; results: any[] }>();
+const quoteBatchCache = new Map<string, { timestamp: number; tradeDate: string; results: any[] }>();
 
 export async function GET(request: Request) {
   try {
@@ -44,11 +48,16 @@ export async function GET(request: Request) {
       'DX-Y.NYB' // DXY
     ];
 
-    const cacheKey = symbols.slice().sort((a, b) => a.localeCompare(b)).join(',');
+    const activeTradeDate = computeActiveTradeDateET();
+    const cacheKey = `${activeTradeDate}|${symbols.slice().sort((a, b) => a.localeCompare(b)).join(',')}`;
     const cached = quoteBatchCache.get(cacheKey);
-    if (cached && Date.now() - cached.timestamp < QUOTE_CACHE_TTL_MS) {
+    if (
+      cached &&
+      cached.tradeDate === activeTradeDate &&
+      Date.now() - cached.timestamp < QUOTE_CACHE_TTL_MS
+    ) {
       return NextResponse.json(
-        { results: cached.results, cached: true },
+        { results: cached.results, cached: true, tradeDate: activeTradeDate },
         { headers: { 'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=60' } }
       );
     }
@@ -58,18 +67,24 @@ export async function GET(request: Request) {
     
     let results = (Array.isArray(quotes) ? quotes : [quotes]).map((q: any) => {
       const normalized = parse23HourEquityTick(q);
-      const sessionState = normalizeTradingSession(q.marketState);
-      const rawTime = q.regularMarketTime
-        ? new Date(q.regularMarketTime).toISOString()
-        : new Date().toISOString();
+      const sessionState = normalizeTradingSession(q.market_status ?? q.marketState);
+      const rawTime = resolveQuoteTickTimestampIso(q, normalized.sessionStatus);
       const freshness = evaluateQuoteFreshness(rawTime, sessionState);
+      const isOvernightOverride =
+        normalized.sessionStatus.state === 'LIVE_OVERNIGHT' &&
+        q.regularMarketPrice != null &&
+        normalized.price !== Number(q.regularMarketPrice);
 
       return {
         symbol: normalized.ticker,
         price: normalized.price,
         prevClose: normalized.prevClose,
-        change: q.regularMarketChangePercent ?? normalized.dailyChangePct,
-        changeAbs: q.regularMarketChange ?? normalized.dailyChange,
+        change: isOvernightOverride
+          ? normalized.dailyChangePct
+          : q.regularMarketChangePercent ?? normalized.dailyChangePct,
+        changeAbs: isOvernightOverride
+          ? normalized.dailyChange
+          : q.regularMarketChange ?? normalized.dailyChange,
         tradeDate: normalized.tradeDate,
         isDailyMaintenanceBreak: normalized.isDailyMaintenanceBreak,
         sessionStatus: normalized.sessionStatus,
@@ -98,10 +113,10 @@ export async function GET(request: Request) {
       }));
     }
 
-    quoteBatchCache.set(cacheKey, { timestamp: Date.now(), results });
+    quoteBatchCache.set(cacheKey, { timestamp: Date.now(), tradeDate: activeTradeDate, results });
 
     return NextResponse.json(
-      { results, isStale: false, lastGoodTimestamp: Date.now() },
+      { results, isStale: false, lastGoodTimestamp: Date.now(), tradeDate: activeTradeDate },
       { headers: { 'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=60' } }
     );
   } catch (error: any) {
@@ -112,7 +127,7 @@ export async function GET(request: Request) {
     const fallbackSymbols = querySymbols
       ? querySymbols.split(',').map(s => s.trim().toUpperCase()).filter(Boolean)
       : ['^GSPC', '^IXIC', '^DJI', 'BTC-USD', 'ETH-USD', 'GC=F', 'SI=F', 'HG=F', 'CL=F', 'VNQ', '^VIX', '^TNX', 'DX-Y.NYB'];
-    const fallbackKey = fallbackSymbols.slice().sort((a, b) => a.localeCompare(b)).join(',');
+    const fallbackKey = `${computeActiveTradeDateET()}|${fallbackSymbols.slice().sort((a, b) => a.localeCompare(b)).join(',')}`;
     const staleEntry = quoteBatchCache.get(fallbackKey);
     if (staleEntry) {
       return NextResponse.json({

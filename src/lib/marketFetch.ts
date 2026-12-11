@@ -41,7 +41,7 @@ export function validateUtcTimestampDrift(
  */
 export async function fetchWithUtcAuth(
   endpoint: string,
-  options: RequestInit & { next?: { revalidate?: number } } = {}
+  options: RequestInit & { next?: { revalidate?: number; tags?: string[] } } = {}
 ) {
   const nowUtc = new Date().toISOString();
 
@@ -58,7 +58,8 @@ export async function fetchWithUtcAuth(
   const res = await fetch(endpoint, {
     ...options,
     headers,
-    next: options.next ?? { revalidate: 60 },
+    // Explicitly bound cache lifetime and tag against Next.js 16.5 durable cache defaults
+    next: options.next ?? { revalidate: 60, tags: ['live-quotes'] },
   });
 
   if (!res.ok) {

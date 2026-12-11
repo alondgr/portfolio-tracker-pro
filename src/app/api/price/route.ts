@@ -4,6 +4,8 @@ import yf from 'yahoo-finance2';
 import { validateUtcTimestampDrift } from '@/lib/marketFetch';
 import { parse23HourEquityTick } from '@/lib/quoteNormalizer';
 
+export const dynamic = 'force-dynamic';
+
 export async function GET(request: Request) {
   const reqTimestamp = request.headers.get('X-Request-Timestamp');
   const driftCheck = validateUtcTimestampDrift(reqTimestamp);

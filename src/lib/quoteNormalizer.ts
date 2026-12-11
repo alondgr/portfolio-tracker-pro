@@ -95,20 +95,39 @@ export function resolve23HourSessionStatus(
  * Normalizes U.S. equity quote payloads for the Dec 6, 2026 23/5 trading rollout:
  * - Never reads legacy `raw.execution_date` (removed Dec 6, 2026)
  * - Anchors daily P/L strictly to `trade_date` and `previous_close`
- * - Flags the 8:00 PM - 9:00 PM ET daily maintenance break (`BREAK_20_21_ET`)
+ * - Uses extended/overnight price fields when active in `LIVE_OVERNIGHT` sessions
+ * - Flags the 8:00 PM - 9:00 PM ET daily maintenance break (`BREAK_20_21_ET` / `DAILY_BREAK`)
  */
-export function parse23HourEquityTick(raw: any): Normalized23HourTick {
-  const sessionStatus = resolve23HourSessionStatus(raw);
-  const activeTradeDate = raw?.trade_date ?? sessionStatus.activeTradeDate;
+export function parse23HourEquityTick(
+  raw: any,
+  referenceDate: Date = new Date()
+): Normalized23HourTick {
+  const sessionStatus = resolve23HourSessionStatus(raw, referenceDate);
+  const activeTradeDate =
+    typeof raw?.trade_date === 'string' && raw.trade_date.length > 0
+      ? raw.trade_date
+      : sessionStatus.activeTradeDate;
+
+  const rawStatus = String(raw?.market_status ?? raw?.marketState ?? '').toUpperCase();
+  const isPreSession = rawStatus === 'PRE' || rawStatus === 'PREPRE';
 
   const price =
-    Number(
-      raw?.last_price ??
-        raw?.price ??
-        raw?.regularMarketPrice ??
-        raw?.postMarketPrice ??
-        raw?.preMarketPrice
-    ) || 0;
+    sessionStatus.state === 'LIVE_OVERNIGHT'
+      ? Number(
+          raw?.last_price ??
+            raw?.price ??
+            (isPreSession ? raw?.preMarketPrice : raw?.postMarketPrice) ??
+            raw?.postMarketPrice ??
+            raw?.preMarketPrice ??
+            raw?.regularMarketPrice
+        ) || 0
+      : Number(
+          raw?.last_price ??
+            raw?.price ??
+            raw?.regularMarketPrice ??
+            raw?.postMarketPrice ??
+            raw?.preMarketPrice
+        ) || 0;
 
   const prevClose =
     Number(raw?.previous_close ?? raw?.regularMarketPreviousClose) || price;
@@ -123,7 +142,43 @@ export function parse23HourEquityTick(raw: any): Normalized23HourTick {
     dailyChange,
     dailyChangePct,
     tradeDate: activeTradeDate,
-    isDailyMaintenanceBreak: raw?.market_status === 'BREAK_20_21_ET',
+    isDailyMaintenanceBreak: sessionStatus.state === 'DAILY_BREAK',
     sessionStatus,
   };
+}
+
+/**
+ * Selects the most recent tick timestamp ISO string for a raw quote payload,
+ * preferring extended-hours timestamps during `LIVE_OVERNIGHT` sessions so valid
+ * overnight ticks are not falsely flagged as stale using a 4:00 PM ET regular close time.
+ */
+export function resolveQuoteTickTimestampIso(
+  raw: any,
+  sessionStatus: MarketSessionStatus,
+  fallbackDate: Date = new Date()
+): string {
+  const rawStatus = String(raw?.market_status ?? raw?.marketState ?? '').toUpperCase();
+  const isPreSession = rawStatus === 'PRE' || rawStatus === 'PREPRE';
+
+  const candidates =
+    sessionStatus.state === 'LIVE_OVERNIGHT'
+      ? isPreSession
+        ? [raw?.last_trade_time, raw?.preMarketTime, raw?.postMarketTime, raw?.regularMarketTime]
+        : [raw?.last_trade_time, raw?.postMarketTime, raw?.preMarketTime, raw?.regularMarketTime]
+      : [raw?.last_trade_time, raw?.regularMarketTime, raw?.postMarketTime, raw?.preMarketTime];
+
+  for (const candidate of candidates) {
+    if (candidate == null) continue;
+    const parsed =
+      candidate instanceof Date
+        ? candidate
+        : typeof candidate === 'number'
+        ? new Date(candidate < 1e12 ? candidate * 1000 : candidate)
+        : new Date(candidate);
+    if (!Number.isNaN(parsed.getTime())) {
+      return parsed.toISOString();
+    }
+  }
+
+  return fallbackDate.toISOString();
 }

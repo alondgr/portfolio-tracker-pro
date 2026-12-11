@@ -36,8 +36,17 @@ test('normalizeTradingSession maps provider states and EOD cron targets 01:30 UT
   assert.equal(normalizeTradingSession('REGULAR'), 'REGULAR');
   assert.equal(normalizeTradingSession('OVERNIGHT'), 'EXTENDED_OVERNIGHT');
   assert.equal(normalizeTradingSession('POST'), 'EXTENDED_OVERNIGHT');
+  assert.equal(normalizeTradingSession('BREAK_20_21_ET'), 'DAILY_BREAK');
+  assert.equal(normalizeTradingSession('DAILY_BREAK'), 'DAILY_BREAK');
   assert.equal(normalizeTradingSession('CLOSED'), 'CLOSED');
   assert.equal(EOD_SNAPSHOT_CRON_UTC, '30 1 * * 2-6');
+});
+
+test('evaluateQuoteFreshness distinguishes daily 8-9 PM ET maintenance break without flagging stale', () => {
+  const tenMinutesAgo = new Date(Date.now() - 600_000).toISOString();
+  const res = evaluateQuoteFreshness(tenMinutesAgo, 'DAILY_BREAK');
+  assert.equal(res.isStale, false);
+  assert.equal(res.label, 'Daily Maintenance Break (8-9 PM ET)');
 });
 
 test('evaluateInsiderConviction calculates net 90-day Form 3/4/5 insider accumulation and distribution', () => {
