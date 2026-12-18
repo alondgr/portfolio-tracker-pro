@@ -7,6 +7,7 @@ import TickerTape from '@/components/TickerTape';
 import WisdomQuote from '@/components/WisdomQuote';
 import TopMoversWidget from '@/components/TopMoversWidget';
 import TopMarketCapWidget from '@/components/TopMarketCapWidget';
+import MobileHoldingsList from '@/components/MobileHoldingsList';
 import { 
   Building2, ChevronDown, ChevronUp, LogOut, Search, TrendingDown, TrendingUp, X, Check,
   ArrowUpDown, RefreshCw, Plus, Star, AlertCircle, RefreshCcw, Trash2, Edit2, Eye, EyeOff, Coins, Info, Sparkles,
@@ -187,9 +188,11 @@ export default function Dashboard() {
   const [aiResults, setAiResults] = useState<any[]>([]);
   const [aiModelView, setAiModelView] = useState<'garp' | 'moat' | 'value' | 'confluence' | 'trinity'>('confluence');
 
-  // Portfolio Multi-Select State
+  // Portfolio Multi-Select & Mobile View State
   const [selectedPortfolioSymbols, setSelectedPortfolioSymbols] = useState<string[]>([]);
   const [showPortfolioDropdown, setShowPortfolioDropdown] = useState(false);
+  const [mobileTab, setMobileTab] = useState<'holdings' | 'watchlist' | 'charts'>('holdings');
+  const [fxStatus, setFxStatus] = useState<string>('LIVE');
 
   // Column Visibility & Export State
   const [showColumnDropdown, setShowColumnDropdown] = useState(false);
@@ -738,6 +741,7 @@ export default function Dashboard() {
       const res = await fetch('/api/exchange-rates');
       const data = await res.json();
       if (data.rates) setRates(data.rates);
+      if (data.status) setFxStatus(data.status);
     } catch (err) {
       console.error('Error fetching rates:', err);
     }
@@ -1362,9 +1366,158 @@ export default function Dashboard() {
   };
 
   return (
-    <div className="min-h-screen bg-fintech-bg text-fintech-text p-4 md:p-10 pb-24 overflow-x-hidden max-w-full selection:bg-fintech-accent selection:text-white">
-      {/* Header */}
-      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center mb-6 gap-6">
+    <div className="min-h-screen bg-fintech-bg text-fintech-text p-2.5 md:p-10 pb-24 overflow-x-hidden max-w-full selection:bg-fintech-accent selection:text-white">
+      {/* Sticky Compact Mobile Header (< md) */}
+      <div className="md:hidden sticky top-0 z-30 -mx-2.5 px-2.5 py-2 mb-2.5 bg-fintech-bg/95 backdrop-blur-md border-b border-fintech-border/70">
+        {/* Row 1: Brand + Live/FX Status + Auth + Add */}
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <h1 className="text-base font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-fintech-accent to-emerald-400 truncate">
+              Portfolio Tracker
+            </h1>
+            <span
+              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-slate-900 border border-slate-800 text-[10px] font-mono text-slate-300 shrink-0"
+              title={fxStatus === 'LIVE' ? 'Live FX feed' : 'Cached FX fallback'}
+            >
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  fxStatus === 'LIVE' ? 'bg-emerald-400' : 'bg-amber-400'
+                }`}
+              />
+              {rates.ILS ? `₪${rates.ILS.toFixed(2)}` : 'USD/ILS'}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              onClick={() => {
+                setFormData({ symbol: '', quantity: '1', avgBuyPrice: '', date: new Date().toISOString().split('T')[0] });
+                setSearchResults([]);
+                setIsSymbolSelected(false);
+                setShowModal(true);
+              }}
+              className="inline-flex items-center gap-1 px-2.5 py-1 bg-fintech-profit hover:bg-emerald-600 text-white rounded-full text-xs font-bold shadow-sm"
+            >
+              <Plus size={13} /> Add
+            </button>
+            {isLoaded && (
+              user ? (
+                <UserButton appearance={{ elements: { userButtonAvatarBox: "w-7 h-7 border border-fintech-border" } }} />
+              ) : (
+                <SignUpButton mode="modal">
+                  <button className="px-2.5 py-1 bg-fintech-accent text-white rounded-full text-xs font-bold">
+                    Sign Up
+                  </button>
+                </SignUpButton>
+              )
+            )}
+          </div>
+        </div>
+
+        {/* Row 2: Single Horizontal Toolbar Row (Currency, Filter, Actions) */}
+        <div className="flex items-center justify-between gap-1.5 mt-2">
+          <div className="flex bg-fintech-card border border-fintech-border rounded-full p-0.5 shrink-0">
+            {Object.keys(currencySymbols).map(curr => (
+              <button
+                key={curr}
+                onClick={() => setSelectedCurrency(curr)}
+                className={`px-2 py-0.5 rounded-full text-[11px] font-bold transition-all ${selectedCurrency === curr
+                  ? 'bg-fintech-accent text-white'
+                  : 'text-fintech-muted hover:text-fintech-text'
+                  }`}
+              >
+                {curr}
+              </button>
+            ))}
+          </div>
+
+          <div className="relative portfolio-dropdown-container">
+            <button
+              onClick={() => setShowPortfolioDropdown(!showPortfolioDropdown)}
+              className={`flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-semibold border transition-colors ${selectedPortfolioSymbols.length > 0
+                ? 'bg-fintech-accent border-fintech-accent text-white'
+                : 'bg-fintech-card border-fintech-border text-slate-200'
+                }`}
+            >
+              <span>{selectedPortfolioSymbols.length > 0 ? `(${selectedPortfolioSymbols.length})` : 'All'}</span>
+              <ChevronDown size={12} />
+            </button>
+            {showPortfolioDropdown && (
+              <div className="absolute right-0 mt-2 w-56 bg-slate-900 border border-fintech-border rounded-xl shadow-2xl z-50 p-2 max-h-72 overflow-y-auto custom-scrollbar">
+                <div className="p-1.5 border-b border-fintech-border mb-1.5 flex justify-between items-center gap-2">
+                  <span className="text-xs font-semibold text-white">Filter Assets</span>
+                  <div className="flex gap-2">
+                    {selectedPortfolioSymbols.length !== allUniqueSymbols.length && allUniqueSymbols.length > 0 && (
+                      <button
+                        onClick={() => setSelectedPortfolioSymbols(allUniqueSymbols)}
+                        className="text-[11px] text-fintech-accent hover:text-white"
+                      >
+                        All
+                      </button>
+                    )}
+                    {selectedPortfolioSymbols.length > 0 && (
+                      <button
+                        onClick={() => setSelectedPortfolioSymbols([])}
+                        className="text-[11px] text-fintech-accent hover:text-white"
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
+                </div>
+                {allUniqueSymbols.map(sym => (
+                  <label key={sym} className="flex items-center gap-2.5 p-1.5 hover:bg-slate-800 rounded cursor-pointer text-xs text-slate-300">
+                    <input
+                      type="checkbox"
+                      checked={selectedPortfolioSymbols.includes(sym)}
+                      onChange={() => {
+                        setSelectedPortfolioSymbols(prev =>
+                          prev.includes(sym)
+                            ? prev.filter(s => s !== sym)
+                            : [...prev, sym]
+                        );
+                      }}
+                      className="rounded bg-slate-800 border-fintech-border text-fintech-accent focus:ring-fintech-accent"
+                    />
+                    <span className="font-mono font-medium text-white">{sym}</span>
+                  </label>
+                ))}
+                {allUniqueSymbols.length === 0 && (
+                  <div className="text-xs text-fintech-muted p-2 text-center">No assets found.</div>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              onClick={runAiAnalysis}
+              disabled={aiLoading || (holdings.length === 0 && watchlist.length === 0)}
+              className="p-1.5 rounded-full bg-fintech-card border border-indigo-500/30 text-indigo-300 disabled:opacity-50"
+              title="Run AI Analysis"
+            >
+              {aiLoading ? <RefreshCw size={14} className="animate-spin text-indigo-400" /> : <Sparkles size={14} />}
+            </button>
+            <button
+              onClick={fetchPortfolio}
+              className="p-1.5 rounded-full bg-fintech-card border border-fintech-border text-fintech-text"
+              title="Refresh Data"
+            >
+              <RefreshCcw size={14} className={loading ? 'animate-spin text-fintech-accent' : ''} />
+            </button>
+            <button
+              onClick={() => setHideValues(!hideValues)}
+              className="p-1.5 rounded-full bg-fintech-card border border-fintech-border text-fintech-text"
+              title={hideValues ? "Show Values" : "Hide Values"}
+            >
+              {hideValues ? <EyeOff size={14} className="text-fintech-accent" /> : <Eye size={14} />}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Desktop Header (md and up — unchanged) */}
+      <div className="hidden md:flex flex-col lg:flex-row justify-between items-start lg:items-center mb-6 gap-6">
         <div>
           <h1 className="text-4xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-fintech-accent to-emerald-400">
             Portfolio Tracker
@@ -1534,12 +1687,111 @@ export default function Dashboard() {
         </div>
       </div>
 
-      <div className="mb-10">
+      <div className="hidden md:block mb-10">
         <WisdomQuote />
       </div>
 
-      {/* Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-6 mb-10">
+      {/* Mobile Compact Hero Row + Horizontal Snap-Scroll Secondary KPI Strip (< md) */}
+      <div className="md:hidden mb-3 space-y-2">
+        {/* Combined Hero Card: Total Value + Daily P/L */}
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-fintech-border bg-fintech-card px-3 py-2.5 shadow-md">
+          <div>
+            <p className="text-[11px] font-medium text-fintech-muted">Total Value</p>
+            <h2 className="font-mono text-xl font-bold text-white leading-tight">
+              {hideValues ? '****' : formatCurrency(totalMarketValue, true)}
+            </h2>
+          </div>
+          <div className="text-right">
+            <p className="text-[11px] font-medium text-fintech-muted flex items-center justify-end gap-1">
+              <span>Daily P/L</span>
+              <span suppressHydrationWarning className="text-[10px] opacity-60">{latestMarketDateStr}</span>
+            </p>
+            <div className="flex items-center justify-end gap-1.5">
+              <span className={`font-mono text-sm font-bold ${isDailyProfit ? 'text-fintech-profit' : 'text-fintech-loss'}`}>
+                {hideValues ? '****' : `${isDailyProfit ? '+' : ''}${formatCurrency(totalDailyChange)}`}
+              </span>
+              <span className={`inline-flex items-center text-[11px] font-mono font-semibold px-1.5 py-0.5 rounded ${isDailyProfit ? 'bg-fintech-profit/20 text-fintech-profit' : 'bg-fintech-loss/20 text-fintech-loss'}`}>
+                {isDailyProfit ? '+' : ''}{totalMarketValue > 0 ? ((totalDailyChange / totalMarketValue) * 100).toFixed(2) : '0.00'}%
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Horizontal Snap-Scroll Strip for Secondary Metrics */}
+        <div className="flex gap-2 overflow-x-auto snap-x snap-mandatory pb-1 no-scrollbar">
+          <div className="min-w-[132px] snap-start rounded-lg border border-slate-800 bg-slate-900/80 px-2.5 py-2">
+            <p className="text-[10px] text-slate-400 uppercase tracking-wider">Invested</p>
+            <p className="font-mono text-sm font-semibold text-slate-100">
+              {hideValues ? '****' : formatCurrency(totalCostBasis, true)}
+            </p>
+          </div>
+
+          <div className="min-w-[152px] snap-start rounded-lg border border-slate-800 bg-slate-900/80 px-2.5 py-2">
+            <p className="text-[10px] text-slate-400 uppercase tracking-wider">Open P/L</p>
+            <div className={`font-mono text-sm font-semibold flex items-center gap-1 ${isProfit ? 'text-fintech-profit' : 'text-fintech-loss'}`}>
+              <span>{hideValues ? '****' : `${isProfit ? '+' : ''}${formatCurrency(totalUnrealizedPL, true)}`}</span>
+              <span className="text-[10px] opacity-85">
+                ({totalCostBasis > 0 ? ((totalUnrealizedPL / totalCostBasis) * 100).toFixed(1) : '0.0'}%)
+              </span>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setShowDividendModal(true)}
+            className="min-w-[132px] snap-start text-left rounded-lg border border-slate-800 bg-slate-900/80 px-2.5 py-2 active:border-[#00FF88]/50"
+          >
+            <p className="text-[10px] text-slate-400 uppercase tracking-wider">Dividends</p>
+            <p className="font-mono text-sm font-semibold text-[#00FF88]">
+              {hideValues ? '****' : `+${formatCurrency(totalPortfolioDividends)}`}
+            </p>
+          </button>
+
+          <div className="min-w-[110px] snap-start rounded-lg border border-slate-800 bg-slate-900/80 px-2.5 py-2">
+            <p className="text-[10px] text-slate-400 uppercase tracking-wider">Avg Yield</p>
+            <p className="font-mono text-sm font-semibold text-slate-100">
+              {avgYield.toFixed(2)}%
+            </p>
+          </div>
+        </div>
+
+        {/* Segmented Mobile View Tabs */}
+        <div className="grid grid-cols-3 gap-1 rounded-xl bg-slate-900/90 border border-fintech-border p-1">
+          <button
+            type="button"
+            onClick={() => setMobileTab('holdings')}
+            className={`py-1.5 rounded-lg text-xs font-bold transition-colors ${mobileTab === 'holdings'
+              ? 'bg-fintech-accent text-white shadow-sm'
+              : 'text-fintech-muted hover:text-white'
+              }`}
+          >
+            Holdings ({sortedHoldings.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobileTab('watchlist')}
+            className={`py-1.5 rounded-lg text-xs font-bold transition-colors ${mobileTab === 'watchlist'
+              ? 'bg-fintech-accent text-white shadow-sm'
+              : 'text-fintech-muted hover:text-white'
+              }`}
+          >
+            Watchlist ({watchlist.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobileTab('charts')}
+            className={`py-1.5 rounded-lg text-xs font-bold transition-colors ${mobileTab === 'charts'
+              ? 'bg-fintech-accent text-white shadow-sm'
+              : 'text-fintech-muted hover:text-white'
+              }`}
+          >
+            Charts
+          </button>
+        </div>
+      </div>
+
+      {/* Desktop Summary Cards (md and up — unchanged) */}
+      <div className="hidden md:grid md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-6 mb-10">
         <div className="bg-fintech-card border border-fintech-border rounded-2xl p-6 shadow-xl relative overflow-hidden group">
           <div className="absolute inset-0 bg-gradient-to-br from-fintech-muted/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity"></div>
           <p className="text-fintech-muted font-medium mb-1 relative z-10">Total Capital Invested</p>
@@ -1616,31 +1868,54 @@ export default function Dashboard() {
       ) : (
         <>
           {/* Table Area */}
-          <div className="mb-4 flex flex-col sm:flex-row justify-between items-start sm:items-end gap-4">
-            <div className="flex items-center gap-3">
-              <h3 className="text-xl font-bold text-white uppercase tracking-widest opacity-80">
+          <div className={mobileTab === 'holdings' ? 'block' : 'hidden md:block'}>
+          <div className="mb-2.5 md:mb-4 flex flex-row justify-between items-center md:items-end gap-2 md:gap-4">
+            <div className="flex items-center gap-2 md:gap-3 min-w-0">
+              <h3 className="text-base md:text-xl font-bold text-white uppercase tracking-widest opacity-80">
                 Holdings
               </h3>
               {exportToast && (
-                <span className="text-xs font-semibold px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 animate-pulse">
+                <span className="text-[11px] md:text-xs font-semibold px-2.5 py-0.5 md:px-3 md:py-1 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 animate-pulse truncate">
                   {exportToast}
                 </span>
               )}
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 md:gap-2 shrink-0">
+              {/* Mobile Quick Sort Selector */}
+              <div className="md:hidden">
+                <select
+                  aria-label="Sort holdings"
+                  value={sortConfig?.key || ''}
+                  onChange={(e) => {
+                    const key = e.target.value;
+                    if (!key) {
+                      setSortConfig(null);
+                    } else {
+                      setSortConfig({ key, direction: key === 'symbol' ? 'asc' : 'desc' });
+                    }
+                  }}
+                  className="bg-fintech-card border border-fintech-border rounded-lg px-2 py-1 text-xs text-slate-200 focus:outline-none focus:ring-1 focus:ring-fintech-accent"
+                >
+                  <option value="">Sort</option>
+                  <option value="marketValue">Value</option>
+                  <option value="dailyChange">Daily %</option>
+                  <option value="unrealizedPL">Open P/L</option>
+                  <option value="symbol">A–Z</option>
+                </select>
+              </div>
               <div className="relative export-dropdown-container">
                 <button
                   onClick={() => setShowExportDropdown(!showExportDropdown)}
                   disabled={sortedHoldings.length === 0}
-                  className="flex items-center gap-2 px-3 py-1.5 bg-fintech-card border border-emerald-500/40 hover:border-emerald-400 rounded-lg text-sm text-emerald-400 hover:bg-emerald-500/10 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                  className="flex items-center gap-1.5 md:gap-2 px-2.5 py-1 md:px-3 md:py-1.5 bg-fintech-card border border-emerald-500/40 hover:border-emerald-400 rounded-lg text-xs md:text-sm text-emerald-400 hover:bg-emerald-500/10 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                   title="Export to Excel or Google Sheets"
                 >
-                  <FileSpreadsheet size={15} />
+                  <FileSpreadsheet size={14} />
                   <span>Export</span>
-                  <ChevronDown size={14} />
+                  <ChevronDown size={13} />
                 </button>
                 {showExportDropdown && (
-                  <div className="absolute left-0 sm:left-auto sm:right-0 mt-2 w-64 bg-slate-900 border border-fintech-border rounded-xl shadow-2xl z-50 p-1.5">
+                  <div className="absolute right-0 mt-2 w-64 bg-slate-900 border border-fintech-border rounded-xl shadow-2xl z-50 p-1.5">
                     <div className="px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-fintech-muted border-b border-fintech-border/60 mb-1">
                       Spreadsheet Export ({selectedCurrency})
                     </div>
@@ -1758,7 +2033,7 @@ export default function Dashboard() {
                 )}
               </div>
 
-              <div className="relative column-dropdown-container">
+              <div className="hidden md:block relative column-dropdown-container">
                 <button 
                   onClick={() => setShowColumnDropdown(!showColumnDropdown)}
                   className="flex items-center gap-2 px-3 py-1.5 bg-fintech-card border border-fintech-border rounded-lg text-sm text-fintech-muted hover:text-white transition-colors"
@@ -1784,8 +2059,34 @@ export default function Dashboard() {
             </div>
           </div>
           
-          <div className="bg-fintech-card border border-fintech-border rounded-2xl shadow-xl overflow-hidden mb-12">
-            <div className="overflow-x-auto no-scrollbar">
+          <div className="bg-fintech-card border border-fintech-border rounded-xl md:rounded-2xl shadow-xl overflow-hidden mb-6 md:mb-12">
+            {/* Mobile Compact Expandable List (< md) */}
+            <MobileHoldingsList
+              holdings={sortedHoldings}
+              aiResults={aiResults}
+              totalMarketValue={totalMarketValue}
+              hideValues={hideValues}
+              convertValue={convertValue}
+              formatCurrency={formatCurrency}
+              expandedRows={expandedRows}
+              toggleRow={toggleRow}
+              onSelectExplanation={(sym) => setExplanationSymbol(sym)}
+              txnFormActiveSymbol={txnFormActiveSymbol}
+              setTxnFormActiveSymbol={setTxnFormActiveSymbol}
+              txnForm={txnForm}
+              setTxnForm={setTxnForm}
+              handleAddTransaction={handleAddTransaction}
+              editingTxnId={editingTxnId}
+              setEditingTxnId={setEditingTxnId}
+              editTxnForm={editTxnForm}
+              setEditTxnForm={setEditTxnForm}
+              handleEditTransactionSubmit={handleEditTransactionSubmit}
+              handleDeleteTransaction={handleDeleteTransaction}
+              submitLoading={submitLoading}
+            />
+
+            {/* Desktop Full Table (md and up — unchanged) */}
+            <div className="hidden md:block overflow-x-auto no-scrollbar">
               <table 
                 className="text-left border-collapse transition-all duration-300"
                 style={{
@@ -2046,7 +2347,10 @@ export default function Dashboard() {
               </table>
             </div>
           </div>
+          </div>
           
+          {/* Charts & Market Widgets Section (Shown on 'charts' tab on mobile, always shown on desktop) */}
+          <div className={mobileTab === 'charts' ? 'block space-y-4 md:space-y-0' : 'hidden md:block'}>
           {visibleWidgets.topMovers && (
             <TopMoversWidget
               holdings={sortedHoldings}
@@ -2092,15 +2396,20 @@ export default function Dashboard() {
             <AllocationCharts holdings={sortedHoldings} />
           )}
 
+          <div className="md:hidden mt-4 mb-6">
+            <WisdomQuote />
+          </div>
+          </div>
+
           {/* Watchlist Section */}
-          <div className="mt-12 mb-12">
-            <div className="flex flex-col md:flex-row md:justify-between md:items-center mb-6 border-b border-fintech-border pb-3 gap-4">
-              <div className="flex flex-wrap items-center gap-4">
-                <h3 className="text-xl font-bold text-white uppercase tracking-widest opacity-80">
+          <div className={`${mobileTab === 'watchlist' ? 'block' : 'hidden md:block'} mt-2 md:mt-12 mb-8 md:mb-12`}>
+            <div className="flex flex-col md:flex-row md:justify-between md:items-center mb-4 md:mb-6 border-b border-fintech-border pb-2.5 md:pb-3 gap-2.5 md:gap-4">
+              <div className="flex flex-wrap items-center gap-2.5 md:gap-4">
+                <h3 className="text-base md:text-xl font-bold text-white uppercase tracking-widest opacity-80">
                   Watchlist
                 </h3>
                 {aiResults.length > 0 && (
-                  <div className="flex bg-slate-900 border border-fintech-border p-0.5 rounded-lg text-xs font-semibold">
+                  <div className="flex overflow-x-auto no-scrollbar max-w-full bg-slate-900 border border-fintech-border p-0.5 rounded-lg text-xs font-semibold">
                     <button
                       onClick={() => setAiModelView('trinity')}
                       className={`px-3 py-1.5 rounded-md transition-colors ${aiModelView === 'trinity' ? 'bg-gradient-to-r from-amber-500/20 to-orange-500/20 border border-amber-500/30 text-amber-300' : 'text-fintech-muted hover:text-white'}`}
@@ -2508,12 +2817,58 @@ export default function Dashboard() {
 
           {/* Closed Positions Section */}
           {closedHoldings.length > 0 && (
-            <div className="mt-12 backdrop-blur-md">
-              <h3 className="text-xl font-bold text-white mb-6 uppercase tracking-widest opacity-80 border-b border-fintech-border pb-3">
+            <div className={`${mobileTab === 'holdings' ? 'block' : 'hidden md:block'} mt-6 md:mt-12 backdrop-blur-md`}>
+              <h3 className="text-base md:text-xl font-bold text-white mb-3 md:mb-6 uppercase tracking-widest opacity-80 border-b border-fintech-border pb-2 md:pb-3">
                 Historical Activity (Closed)
               </h3>
-              <div className="bg-fintech-card/50 border border-fintech-border/30 rounded-2xl overflow-hidden">
-                <div className="overflow-x-auto">
+              <div className="bg-fintech-card/50 border border-fintech-border/30 rounded-xl md:rounded-2xl overflow-hidden">
+                {/* Mobile Dense Closed Positions List (< md) */}
+                <div className="divide-y divide-slate-800/70 md:hidden">
+                  {closedHoldings.map((h, i) => {
+                    const isClosedProfit = (h.realizedPL || 0) >= 0;
+                    const isExpanded = expandedRows[h.symbol] || false;
+                    return (
+                      <div key={`closed-m-${i}`}>
+                        <button
+                          type="button"
+                          onClick={() => toggleRow(h.symbol)}
+                          className="flex w-full items-center justify-between px-3 py-2.5 text-left active:bg-slate-800/50"
+                        >
+                          <div>
+                            <span className="font-mono text-sm font-bold text-slate-200">{h.symbol}</span>
+                            <span className="ml-2 text-[11px] text-slate-400">
+                              {h.transactions?.length || 0} trades
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2 font-mono">
+                            <span className={`text-sm font-bold ${isClosedProfit ? 'text-fintech-profit' : 'text-fintech-loss'}`}>
+                              {hideValues ? '****' : formatCurrency(convertValue(h.realizedPL || 0, h.currency))}
+                            </span>
+                            <span className="text-slate-500">
+                              {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                            </span>
+                          </div>
+                        </button>
+                        {isExpanded && h.transactions && h.transactions.length > 0 && (
+                          <div className="px-3 pb-2.5 pt-1 bg-slate-950/50 border-t border-slate-800/60 divide-y divide-slate-800/60">
+                            {h.transactions.map((t: any) => (
+                              <div key={t.id} className="flex items-center justify-between py-1.5 text-[11px] font-mono">
+                                <span className="text-slate-400">
+                                  {new Date(t.date).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: '2-digit' })}{' '}
+                                  <span className={t.type === 'BUY' ? 'text-emerald-400' : 'text-rose-400'}>{t.type}</span>
+                                </span>
+                                <span className="text-slate-200">
+                                  {hideValues ? '****' : `${t.quantity} × ${formatCurrency(convertValue(t.price, h.currency))}`}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className="hidden md:block overflow-x-auto">
                   <table className="w-full text-left border-collapse">
                     <thead>
                       <tr className="bg-slate-900/40 border-b border-fintech-border text-fintech-muted text-xs uppercase tracking-wider">

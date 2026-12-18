@@ -12,6 +12,10 @@
     scrollbar-width: none;
   }
 
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
   input[type="date"] {
     color-scheme: dark;
   }
