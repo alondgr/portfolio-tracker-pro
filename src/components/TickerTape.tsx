@@ -51,7 +51,7 @@ export default function TickerTape({ items }: { items: TickerItem[] }) {
 
   return (
     <>
-      <div className="fixed bottom-0 left-0 w-full bg-black border-t border-fintech-border h-10 flex items-center overflow-hidden z-[100] select-none shadow-[0_-5px_20px_rgba(0,0,0,0.5)]">
+      <div className="hidden md:flex fixed bottom-0 left-0 w-full bg-black border-t border-fintech-border h-10 items-center overflow-hidden z-[100] select-none shadow-[0_-5px_20px_rgba(0,0,0,0.5)]">
         {/* Live Indicator & Pause Toggle */}
         <div className="flex items-center gap-3 px-4 bg-black border-r border-fintech-border h-full z-20">
           <div className="flex items-center gap-2">
