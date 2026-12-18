@@ -5,6 +5,7 @@ import { prisma } from '@/lib/prisma';
 import yf from 'yahoo-finance2';
 import { calculateDividends } from '@/lib/dividends';
 import { computeHoldingMetrics } from '@/lib/portfolioMath';
+import { calculateRSI, extractValidCloses } from '@/lib/rsi';
 
 // Helper to reliably read holdings from database
 async function getHoldings(userId: string) {
@@ -113,23 +114,44 @@ export async function GET() {
       
       let totalDividendsReceived = 0;
       let dividendHistory: any[] = [];
-      if (holding.transactions && holding.transactions.length > 0) {
-        try {
-          const earliestDateStr = holding.transactions.reduce((min: string, t: any) => new Date(t.date) < new Date(min) ? t.date : min, holding.transactions[0].date);
-          const chartData = await yahooFinance.chart(holding.symbol, { period1: earliestDateStr, events: 'div' });
-          if (chartData.events && chartData.events.dividends) {
-            const divResult = calculateDividends(
-              holding.transactions,
-              chartData.events.dividends as any[],
-              holding.symbol,
-              q?.currency || 'USD'
-            );
-            totalDividendsReceived = divResult.totalDividendsReceived;
-            dividendHistory = divResult.dividendHistory;
+      let rsi14: number | null = null;
+      try {
+        const rsiLookbackDate = new Date();
+        rsiLookbackDate.setDate(rsiLookbackDate.getDate() - 180);
+        const rsiStartStr = rsiLookbackDate.toISOString().split('T')[0];
+
+        let chartStartStr = rsiStartStr;
+        if (holding.transactions && holding.transactions.length > 0) {
+          const earliestDateStr = holding.transactions.reduce(
+            (min: string, t: any) => (new Date(t.date) < new Date(min) ? t.date : min),
+            holding.transactions[0].date
+          );
+          if (new Date(earliestDateStr) < rsiLookbackDate) {
+            chartStartStr = earliestDateStr;
           }
-        } catch (e: any) {
-          console.log(`Failed fetching dividends for ${holding.symbol}:`, e.message);
         }
+
+        const chartData = await yahooFinance.chart(holding.symbol, {
+          period1: chartStartStr,
+          interval: '1d',
+          events: 'div',
+        });
+
+        const closes = extractValidCloses(chartData?.quotes as any[]);
+        rsi14 = calculateRSI(closes, 14);
+
+        if (holding.transactions && holding.transactions.length > 0 && chartData.events && chartData.events.dividends) {
+          const divResult = calculateDividends(
+            holding.transactions,
+            chartData.events.dividends as any[],
+            holding.symbol,
+            q?.currency || 'USD'
+          );
+          totalDividendsReceived = divResult.totalDividendsReceived;
+          dividendHistory = divResult.dividendHistory;
+        }
+      } catch (e: any) {
+        console.log(`Failed fetching chart/dividends/RSI for ${holding.symbol}:`, e.message);
       }
       
       return {
@@ -142,6 +164,7 @@ export async function GET() {
         unrealizedPLPercent,
         dailyChange,
         dailyChangePct,
+        rsi14,
         totalDividendsReceived,
         dividendHistory,
         sector,

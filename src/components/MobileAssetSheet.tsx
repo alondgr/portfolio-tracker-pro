@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { Edit2, Info, Plus, Sparkles, Trash2, TrendingDown, TrendingUp, X } from 'lucide-react';
+import { getRsiSignal } from '@/lib/rsi';
 
 interface MobileAssetSheetProps {
   holding: any | null;
@@ -198,6 +199,44 @@ export default function MobileAssetSheet({
               {h.sector || 'Unknown'}
             </div>
           </div>
+
+          {typeof h.rsi14 === 'number' && Number.isFinite(h.rsi14) && (() => {
+            const sig = getRsiSignal(h.rsi14);
+            const clamped = Math.max(0, Math.min(100, h.rsi14));
+            return (
+              <div className="col-span-2 rounded-xl bg-slate-900/90 border border-slate-800 px-3 py-2.5">
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <span className="text-[10px] uppercase tracking-wider text-slate-400">
+                    14-Day RSI Momentum
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <span className={`font-mono text-sm font-bold ${sig.textClass}`}>
+                      {h.rsi14.toFixed(1)}
+                    </span>
+                    <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded uppercase tracking-wider ${sig.badgeClass}`}>
+                      {sig.shortLabel}
+                    </span>
+                  </div>
+                </div>
+                <div className="relative w-full h-1.5 rounded-full bg-slate-800 overflow-visible">
+                  <div className="absolute inset-y-0 left-0 w-[30%] rounded-l-full bg-emerald-500/25" />
+                  <div className="absolute inset-y-0 right-0 w-[30%] rounded-r-full bg-rose-500/25" />
+                  <div className="absolute top-0 bottom-0 left-[30%] w-px bg-emerald-400/50" />
+                  <div className="absolute top-0 bottom-0 left-[70%] w-px bg-rose-400/50" />
+                  <div
+                    className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2.5 h-2.5 rounded-full border border-slate-950 ${sig.dotClass}`}
+                    style={{ left: `${clamped}%` }}
+                  />
+                </div>
+                <div className="flex justify-between text-[9px] font-mono text-slate-500 mt-1">
+                  <span>0</span>
+                  <span className="text-emerald-400/80">30 Oversold</span>
+                  <span className="text-rose-400/80">70 Overbought</span>
+                  <span>100</span>
+                </div>
+              </div>
+            );
+          })()}
         </div>
 
         {/* AI Conviction Bar (if available) */}

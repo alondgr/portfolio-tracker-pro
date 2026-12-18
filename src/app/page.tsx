@@ -19,6 +19,7 @@ import { useConversionTimer } from '@/hooks/useConversionTimer';
 import { fetchWithUtcAuth } from '@/lib/marketFetch';
 import { exportPortfolioToCsv, exportPortfolioToExcel, copyPortfolioForGoogleSheets } from '@/lib/exportPortfolio';
 import { computeHoldingMetrics } from '@/lib/portfolioMath';
+import { getRsiSignal } from '@/lib/rsi';
 
 const CHART_COLORS = [
   '#3B82F6', '#10B981', '#6366F1', '#8B5CF6', '#EC4899', '#F43F5E', '#F59E0B', '#14B8A6', '#06B6D4',
@@ -238,6 +239,7 @@ export default function Dashboard() {
     marketValue: true,
     dailyChange: true,
     unrealizedPL: true,
+    rsi14: true,
     aiScore: true,
     yieldPct: false,
     dividends: true,
@@ -251,7 +253,7 @@ export default function Dashboard() {
   const hasHiddenColumns = visibleCount < totalPossibleColumns;
 
   // Drag and drop column state
-  const defaultColumnOrder = ['symbol', 'quantity', 'avgBuyPrice', 'currentPrice', 'portfolioPct', 'marketValue', 'dailyChange', 'unrealizedPL', 'aiScore', 'yieldPct', 'dividends', 'sector', 'industry'];
+  const defaultColumnOrder = ['symbol', 'quantity', 'avgBuyPrice', 'currentPrice', 'portfolioPct', 'marketValue', 'dailyChange', 'unrealizedPL', 'rsi14', 'aiScore', 'yieldPct', 'dividends', 'sector', 'industry'];
   const [columnOrder, setColumnOrder] = useState<string[]>(defaultColumnOrder);
   const [draggedCol, setDraggedCol] = useState<string | null>(null);
   const [dragOverCol, setDragOverCol] = useState<string | null>(null);
@@ -261,8 +263,22 @@ export default function Dashboard() {
     if (saved) {
       try {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length === defaultColumnOrder.length) {
-          setColumnOrder(parsed);
+        if (Array.isArray(parsed)) {
+          const validSaved = parsed.filter((c: string) => defaultColumnOrder.includes(c));
+          const missing = defaultColumnOrder.filter(c => !validSaved.includes(c));
+          if (validSaved.length + missing.length === defaultColumnOrder.length) {
+            const merged = [...validSaved];
+            missing.forEach(col => {
+              if (col === 'rsi14') {
+                const plIdx = merged.indexOf('unrealizedPL');
+                if (plIdx !== -1) merged.splice(plIdx + 1, 0, col);
+                else merged.push(col);
+              } else {
+                merged.push(col);
+              }
+            });
+            setColumnOrder(merged);
+          }
         }
       } catch (e) {}
     }
@@ -450,6 +466,7 @@ export default function Dashboard() {
                   unrealizedPLPercent: unrealizedPLPct,
                   dailyChange: quote.changeAbs || 0,
                   dailyChangePct: quote.change || 0,
+                  rsi14: quote.rsi14 ?? null,
                   currency: quote.currency || 'USD',
                   sector: quote.sector || "Unknown",
                   industry: quote.industry || "Unknown",
@@ -1159,6 +1176,17 @@ export default function Dashboard() {
       return 0;
     }
 
+    if (key === 'rsi14') {
+      const aHas = typeof a.rsi14 === 'number' && Number.isFinite(a.rsi14);
+      const bHas = typeof b.rsi14 === 'number' && Number.isFinite(b.rsi14);
+      if (!aHas && !bHas) return 0;
+      if (!aHas) return 1;
+      if (!bHas) return -1;
+      if (a.rsi14 < b.rsi14) return direction === 'asc' ? -1 : 1;
+      if (a.rsi14 > b.rsi14) return direction === 'asc' ? 1 : -1;
+      return 0;
+    }
+
     let aVal = a[key] ?? '';
     let bVal = b[key] ?? '';
 
@@ -1279,6 +1307,7 @@ export default function Dashboard() {
       case 'marketValue': return <SortableHeader key={colId} label="Market Value" sortKey="marketValue" alignRight style={getColumnStyle(visibleColumns.marketValue, '140px')} {...dragProps} />;
       case 'dailyChange': return <SortableHeader key={colId} label="Daily Change" sortKey="dailyChange" alignRight style={getColumnStyle(visibleColumns.dailyChange, '140px')} {...dragProps} />;
       case 'unrealizedPL': return <SortableHeader key={colId} label="Unrealized P/L" sortKey="unrealizedPL" alignRight style={getColumnStyle(visibleColumns.unrealizedPL, '140px')} {...dragProps} />;
+      case 'rsi14': return <SortableHeader key={colId} label="RSI (14)" sortKey="rsi14" alignRight style={getColumnStyle(visibleColumns.rsi14, '135px')} {...dragProps} />;
       case 'aiScore': return <SortableHeader key={colId} label="AI Score" sortKey="aiScore" alignRight style={getColumnStyle(visibleColumns.aiScore, '110px')} {...dragProps} />;
       case 'yieldPct': return <SortableHeader key={colId} label="Div Yield" sortKey="yieldPct" alignRight style={getColumnStyle(visibleColumns.yieldPct, '100px')} {...dragProps} />;
       case 'dividends': return <SortableHeader key={colId} label="Received Divs" sortKey="totalDividendsReceived" alignRight style={getColumnStyle(visibleColumns.dividends, '120px')} {...dragProps} />;
@@ -1318,6 +1347,40 @@ export default function Dashboard() {
             <span>{hideValues ? '****' : `${isRowProfit ? '+' : ''}${formatCurrency(convertValue(h.unrealizedPL || 0, h.currency))}`}</span>
             <span className="text-sm opacity-80">{isRowProfit ? '+' : ''}{(h.unrealizedPLPercent || 0).toFixed(2)}%</span>
           </div>
+        </td>
+      );
+      case 'rsi14': return (
+        <td key="rsi14" style={getColumnStyle(visibleColumns.rsi14, '135px')} className="text-right">
+          {(() => {
+            const val = typeof h.rsi14 === 'number' && Number.isFinite(h.rsi14) ? h.rsi14 : null;
+            const sig = getRsiSignal(val);
+            if (val === null) {
+              return <span className="text-fintech-muted text-xs opacity-50" title={sig.description}>-</span>;
+            }
+            const clamped = Math.max(0, Math.min(100, val));
+            return (
+              <div className="flex flex-col items-end gap-1" title={sig.description}>
+                <div className="flex items-center gap-1.5">
+                  <span className={`font-mono font-bold text-sm leading-none ${sig.textClass}`}>
+                    {val.toFixed(1)}
+                  </span>
+                  <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded uppercase tracking-wider leading-none ${sig.badgeClass}`}>
+                    {sig.shortLabel}
+                  </span>
+                </div>
+                <div className="relative w-24 h-1.5 rounded-full bg-slate-800/90 overflow-visible">
+                  <div className="absolute inset-y-0 left-0 w-[30%] rounded-l-full bg-emerald-500/25" />
+                  <div className="absolute inset-y-0 right-0 w-[30%] rounded-r-full bg-rose-500/25" />
+                  <div className="absolute top-0 bottom-0 left-[30%] w-px bg-emerald-400/50" />
+                  <div className="absolute top-0 bottom-0 left-[70%] w-px bg-rose-400/50" />
+                  <div
+                    className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2.5 h-2.5 rounded-full border border-slate-950 ${sig.dotClass}`}
+                    style={{ left: `${clamped}%` }}
+                  />
+                </div>
+              </div>
+            );
+          })()}
         </td>
       );
       case 'aiScore': return (
@@ -1881,7 +1944,7 @@ export default function Dashboard() {
                            onChange={() => setVisibleColumns(prev => ({...prev, [col]: !prev[col]}))}
                            className="rounded bg-slate-800 border-fintech-border text-fintech-accent focus:ring-fintech-accent"
                          />
-                         {col === 'index' ? '#' : col === 'portfolioPct' ? 'Portfolio %' : col === 'unrealizedPL' ? 'Unrealized P/L' : col === 'yieldPct' ? 'Div Yield' : col === 'avgBuyPrice' ? 'Avg Price' : col === 'dailyChange' ? 'Daily Change' : col.charAt(0).toUpperCase() + col.slice(1).replace(/([A-Z])/g, ' $1')}
+                         {col === 'index' ? '#' : col === 'portfolioPct' ? 'Portfolio %' : col === 'unrealizedPL' ? 'Unrealized P/L' : col === 'rsi14' ? 'RSI (14)' : col === 'yieldPct' ? 'Div Yield' : col === 'avgBuyPrice' ? 'Avg Price' : col === 'dailyChange' ? 'Daily Change' : col.charAt(0).toUpperCase() + col.slice(1).replace(/([A-Z])/g, ' $1')}
                        </label>
                      ))}
                   </div>

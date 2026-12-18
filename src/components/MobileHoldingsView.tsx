@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { ChevronDown, ChevronRight, Flame, Grid2x2, List, Snowflake } from 'lucide-react';
+import { getRsiSignal } from '@/lib/rsi';
 
 interface MobileHoldingsViewProps {
   holdings: any[];
@@ -290,6 +291,7 @@ export default function MobileHoldingsView({
             <option value="marketValue">Value</option>
             <option value="dailyChange">Daily %</option>
             <option value="unrealizedPL">Open P/L</option>
+            <option value="rsi14">RSI (14)</option>
             <option value="symbol">A–Z</option>
           </select>
         ) : (
@@ -400,6 +402,17 @@ export default function MobileHoldingsView({
                   <span className="font-mono text-[11px] text-slate-400">
                     {hideValues ? '****' : `${h.quantity} sh`}
                   </span>
+                  {typeof h.rsi14 === 'number' && Number.isFinite(h.rsi14) && (() => {
+                    const sig = getRsiSignal(h.rsi14);
+                    return (
+                      <span
+                        className={`rounded px-1.5 py-0.5 text-[9px] font-mono font-bold ${sig.badgeClass}`}
+                        title={sig.description}
+                      >
+                        RSI {Math.round(h.rsi14)}
+                      </span>
+                    );
+                  })()}
                 </div>
                 <div className="flex items-center gap-2 font-mono shrink-0">
                   <span className="text-xs font-semibold text-slate-100">

@@ -1,3 +1,5 @@
+import { getRsiSignal } from './rsi';
+
 export interface ExportParams {
   holdings: any[];
   watchlist: any[];
@@ -52,6 +54,8 @@ export function buildHoldingsRows(params: ExportParams) {
     'AI Value Score',
     'Sector',
     'Industry',
+    'RSI (14)',
+    'RSI Signal',
   ];
 
   const rows = holdings.map((h) => {
@@ -85,6 +89,8 @@ export function buildHoldingsRows(params: ExportParams) {
       aiData ? aiData.valueScore : '',
       h.sector || 'Unknown',
       h.industry || 'Unknown',
+      typeof h.rsi14 === 'number' && Number.isFinite(h.rsi14) ? Number(h.rsi14.toFixed(1)) : '',
+      typeof h.rsi14 === 'number' && Number.isFinite(h.rsi14) ? getRsiSignal(h.rsi14).label : '',
     ];
   });
 
@@ -104,6 +110,8 @@ export function buildHoldingsRows(params: ExportParams) {
     Number(totalPLPct.toFixed(2)),
     Number(params.avgYield.toFixed(2)),
     Number(params.totalPortfolioDividends.toFixed(2)),
+    '',
+    '',
     '',
     '',
     '',

@@ -8,6 +8,7 @@ import {
   parse23HourEquityTick,
   resolveQuoteTickTimestampIso,
 } from '@/lib/quoteNormalizer';
+import { calculateRSI, extractValidCloses } from '@/lib/rsi';
 
 export const dynamic = 'force-dynamic';
 
@@ -97,19 +98,36 @@ export async function GET(request: Request) {
     });
 
     if (querySymbols) {
+      const rsiLookbackDate = new Date();
+      rsiLookbackDate.setDate(rsiLookbackDate.getDate() - 180);
+      const rsiStartStr = rsiLookbackDate.toISOString().split('T')[0];
+
       results = await Promise.all(results.map(async (r: any) => {
         let sector = "Unknown";
         let industry = "Unknown";
         let explanation = "";
-        try {
-          const summary = (await yahooFinance.quoteSummary(r.symbol, { modules: ['assetProfile'] })) as any;
-          sector = summary.assetProfile?.sector || "Unknown";
-          industry = summary.assetProfile?.industry || "Unknown";
-          explanation = summary.assetProfile?.longBusinessSummary || "";
-        } catch (e) {
-          // ignore error if profile not found
-        }
-        return { ...r, sector, industry, explanation };
+        let rsi14: number | null = null;
+        await Promise.all([
+          (async () => {
+            try {
+              const summary = (await yahooFinance.quoteSummary(r.symbol, { modules: ['assetProfile'] })) as any;
+              sector = summary.assetProfile?.sector || "Unknown";
+              industry = summary.assetProfile?.industry || "Unknown";
+              explanation = summary.assetProfile?.longBusinessSummary || "";
+            } catch (e) {
+              // ignore error if profile not found
+            }
+          })(),
+          (async () => {
+            try {
+              const chartData = await yahooFinance.chart(r.symbol, { period1: rsiStartStr, interval: '1d' });
+              rsi14 = calculateRSI(extractValidCloses(chartData?.quotes as any[]), 14);
+            } catch (e) {
+              // ignore error if chart history not found
+            }
+          })(),
+        ]);
+        return { ...r, sector, industry, explanation, rsi14 };
       }));
     }
 
