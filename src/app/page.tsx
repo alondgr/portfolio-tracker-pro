@@ -264,20 +264,23 @@ export default function Dashboard() {
       try {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) {
-          const validSaved = parsed.filter((c: string) => defaultColumnOrder.includes(c));
+          const validSaved = Array.from(
+            new Set(parsed.filter((c: string) => defaultColumnOrder.includes(c)))
+          );
           const missing = defaultColumnOrder.filter(c => !validSaved.includes(c));
-          if (validSaved.length + missing.length === defaultColumnOrder.length) {
-            const merged = [...validSaved];
-            missing.forEach(col => {
-              if (col === 'rsi14') {
-                const plIdx = merged.indexOf('unrealizedPL');
-                if (plIdx !== -1) merged.splice(plIdx + 1, 0, col);
-                else merged.push(col);
-              } else {
-                merged.push(col);
-              }
-            });
-            setColumnOrder(merged);
+          const merged = [...validSaved];
+          missing.forEach(col => {
+            if (col === 'rsi14') {
+              const plIdx = merged.indexOf('unrealizedPL');
+              if (plIdx !== -1) merged.splice(plIdx + 1, 0, col);
+              else merged.push(col);
+            } else {
+              merged.push(col);
+            }
+          });
+          setColumnOrder(merged);
+          if (missing.length > 0) {
+            localStorage.setItem('portfolioColumnOrder', JSON.stringify(merged));
           }
         }
       } catch (e) {}
@@ -319,16 +322,16 @@ export default function Dashboard() {
     setDragOverCol(null);
   };
 
-  const getColumnStyle = (isVisible: boolean, baseMinWidth: string = '80px', baseWidth: string = 'auto') => {
+  const getColumnStyle = (isVisible: boolean, baseMinWidth: string = '72px', baseWidth: string = 'auto') => {
     return {
       width: isVisible ? baseWidth : '0px',
       minWidth: isVisible ? baseMinWidth : '0px',
       maxWidth: isVisible ? '500px' : '0px',
       opacity: isVisible ? 1 : 0,
-      paddingLeft: isVisible ? '20px' : '0px',
-      paddingRight: isVisible ? '20px' : '0px',
-      paddingTop: isVisible ? '20px' : '0px',
-      paddingBottom: isVisible ? '20px' : '0px',
+      paddingLeft: isVisible ? '10px' : '0px',
+      paddingRight: isVisible ? '10px' : '0px',
+      paddingTop: isVisible ? '14px' : '0px',
+      paddingBottom: isVisible ? '14px' : '0px',
       overflow: 'hidden',
       whiteSpace: 'nowrap' as const,
       pointerEvents: isVisible ? ('auto' as const) : ('none' as const),
@@ -1299,20 +1302,20 @@ export default function Dashboard() {
     };
 
     switch (colId) {
-      case 'symbol': return <SortableHeader key={colId} label="Symbol" sortKey="symbol" style={getColumnStyle(visibleColumns.symbol, '100px')} {...dragProps} />;
-      case 'quantity': return <SortableHeader key={colId} label="Shares" sortKey="quantity" alignCenter style={getColumnStyle(visibleColumns.quantity, '100px')} {...dragProps} />;
-      case 'avgBuyPrice': return <SortableHeader key={colId} label="Avg Price" sortKey="avgBuyPrice" alignRight style={getColumnStyle(visibleColumns.avgBuyPrice, '120px')} {...dragProps} />;
-      case 'currentPrice': return <SortableHeader key={colId} label="Current Price" sortKey="currentPrice" alignRight style={getColumnStyle(visibleColumns.currentPrice, '120px')} {...dragProps} />;
-      case 'portfolioPct': return <SortableHeader key={colId} label="Port. %" sortKey="portfolioPct" alignRight style={getColumnStyle(visibleColumns.portfolioPct, '100px')} {...dragProps} />;
-      case 'marketValue': return <SortableHeader key={colId} label="Market Value" sortKey="marketValue" alignRight style={getColumnStyle(visibleColumns.marketValue, '140px')} {...dragProps} />;
-      case 'dailyChange': return <SortableHeader key={colId} label="Daily Change" sortKey="dailyChange" alignRight style={getColumnStyle(visibleColumns.dailyChange, '140px')} {...dragProps} />;
-      case 'unrealizedPL': return <SortableHeader key={colId} label="Unrealized P/L" sortKey="unrealizedPL" alignRight style={getColumnStyle(visibleColumns.unrealizedPL, '140px')} {...dragProps} />;
-      case 'rsi14': return <SortableHeader key={colId} label="RSI (14)" sortKey="rsi14" alignRight style={getColumnStyle(visibleColumns.rsi14, '135px')} {...dragProps} />;
-      case 'aiScore': return <SortableHeader key={colId} label="AI Score" sortKey="aiScore" alignRight style={getColumnStyle(visibleColumns.aiScore, '110px')} {...dragProps} />;
-      case 'yieldPct': return <SortableHeader key={colId} label="Div Yield" sortKey="yieldPct" alignRight style={getColumnStyle(visibleColumns.yieldPct, '100px')} {...dragProps} />;
-      case 'dividends': return <SortableHeader key={colId} label="Received Divs" sortKey="totalDividendsReceived" alignRight style={getColumnStyle(visibleColumns.dividends, '120px')} {...dragProps} />;
-      case 'sector': return <SortableHeader key={colId} label="Sector" sortKey="sector" style={getColumnStyle(visibleColumns.sector, '150px')} {...dragProps} />;
-      case 'industry': return <SortableHeader key={colId} label="Industry" sortKey="industry" style={getColumnStyle(visibleColumns.industry, '150px')} {...dragProps} />;
+      case 'symbol': return <SortableHeader key={colId} label="Symbol" sortKey="symbol" style={getColumnStyle(visibleColumns.symbol, '80px')} {...dragProps} />;
+      case 'quantity': return <SortableHeader key={colId} label="Shares" sortKey="quantity" alignCenter style={getColumnStyle(visibleColumns.quantity, '68px')} {...dragProps} />;
+      case 'avgBuyPrice': return <SortableHeader key={colId} label="Avg Price" sortKey="avgBuyPrice" alignRight style={getColumnStyle(visibleColumns.avgBuyPrice, '86px')} {...dragProps} />;
+      case 'currentPrice': return <SortableHeader key={colId} label="Current" sortKey="currentPrice" alignRight style={getColumnStyle(visibleColumns.currentPrice, '88px')} {...dragProps} />;
+      case 'portfolioPct': return <SortableHeader key={colId} label="Port. %" sortKey="portfolioPct" alignRight style={getColumnStyle(visibleColumns.portfolioPct, '68px')} {...dragProps} />;
+      case 'marketValue': return <SortableHeader key={colId} label="Mkt Value" sortKey="marketValue" alignRight style={getColumnStyle(visibleColumns.marketValue, '104px')} {...dragProps} />;
+      case 'dailyChange': return <SortableHeader key={colId} label="Daily Chg" sortKey="dailyChange" alignRight style={getColumnStyle(visibleColumns.dailyChange, '106px')} {...dragProps} />;
+      case 'unrealizedPL': return <SortableHeader key={colId} label="Open P/L" sortKey="unrealizedPL" alignRight style={getColumnStyle(visibleColumns.unrealizedPL, '110px')} {...dragProps} />;
+      case 'rsi14': return <SortableHeader key={colId} label="RSI (14)" sortKey="rsi14" alignRight style={getColumnStyle(visibleColumns.rsi14, '118px')} {...dragProps} />;
+      case 'aiScore': return <SortableHeader key={colId} label="AI Score" sortKey="aiScore" alignRight style={getColumnStyle(visibleColumns.aiScore, '92px')} {...dragProps} />;
+      case 'yieldPct': return <SortableHeader key={colId} label="Div Yield" sortKey="yieldPct" alignRight style={getColumnStyle(visibleColumns.yieldPct, '84px')} {...dragProps} />;
+      case 'dividends': return <SortableHeader key={colId} label="Divs" sortKey="totalDividendsReceived" alignRight style={getColumnStyle(visibleColumns.dividends, '88px')} {...dragProps} />;
+      case 'sector': return <SortableHeader key={colId} label="Sector" sortKey="sector" style={getColumnStyle(visibleColumns.sector, '125px')} {...dragProps} />;
+      case 'industry': return <SortableHeader key={colId} label="Industry" sortKey="industry" style={getColumnStyle(visibleColumns.industry, '125px')} {...dragProps} />;
       default: return null;
     }
   };
@@ -1321,43 +1324,43 @@ export default function Dashboard() {
     if (!visibleColumns[colId]) return null;
     switch (colId) {
       case 'symbol': return (
-        <td key="symbol" style={getColumnStyle(visibleColumns.symbol, '100px')} className="cursor-pointer group/symbol" onClick={(e) => { e.stopPropagation(); setExplanationSymbol(h.symbol); }}>
+        <td key="symbol" style={getColumnStyle(visibleColumns.symbol, '80px')} className="cursor-pointer group/symbol" onClick={(e) => { e.stopPropagation(); setExplanationSymbol(h.symbol); }}>
           <div className="font-bold flex items-center gap-1.5 group-hover/symbol:text-fintech-accent transition-colors" style={{ color: isRowProfit ? 'rgba(138, 255, 213, 0.8)' : 'rgba(243, 129, 129, 0.8)' }}>
             <span>{h.symbol}</span>
             <Info size={12} className="opacity-0 group-hover/symbol:opacity-100 text-fintech-accent transition-all transform translate-x-1 group-hover/symbol:translate-x-0" />
           </div>
         </td>
       );
-      case 'quantity': return <td key="quantity" style={getColumnStyle(visibleColumns.quantity, '100px')} className="text-center font-medium">{hideValues ? '****' : h.quantity}</td>;
-      case 'avgBuyPrice': return <td key="avgBuyPrice" style={getColumnStyle(visibleColumns.avgBuyPrice, '120px')} className="text-right text-fintech-muted">{hideValues ? '****' : formatCurrency(convertValue(h.avgBuyPrice, h.currency))}</td>;
-      case 'currentPrice': return <td key="currentPrice" style={getColumnStyle(visibleColumns.currentPrice, '120px')} className="text-right font-medium">{formatCurrency(convertValue(h.currentPrice, h.currency))}</td>;
-      case 'portfolioPct': return <td key="portfolioPct" style={getColumnStyle(visibleColumns.portfolioPct, '100px')} className="text-right font-medium text-fintech-accent tracking-wide">{totalMarketValue > 0 && h.marketValue ? ((h.marketValue / totalMarketValue) * 100).toFixed(2) : '0.00'}%</td>;
-      case 'marketValue': return <td key="marketValue" style={getColumnStyle(visibleColumns.marketValue, '140px')} className="text-right font-semibold text-white">{hideValues ? '****' : formatCurrency(convertValue(h.marketValue || 0, h.currency))}</td>;
+      case 'quantity': return <td key="quantity" style={getColumnStyle(visibleColumns.quantity, '68px')} className="text-center font-medium">{hideValues ? '****' : h.quantity}</td>;
+      case 'avgBuyPrice': return <td key="avgBuyPrice" style={getColumnStyle(visibleColumns.avgBuyPrice, '86px')} className="text-right text-fintech-muted">{hideValues ? '****' : formatCurrency(convertValue(h.avgBuyPrice, h.currency))}</td>;
+      case 'currentPrice': return <td key="currentPrice" style={getColumnStyle(visibleColumns.currentPrice, '88px')} className="text-right font-medium">{formatCurrency(convertValue(h.currentPrice, h.currency))}</td>;
+      case 'portfolioPct': return <td key="portfolioPct" style={getColumnStyle(visibleColumns.portfolioPct, '68px')} className="text-right font-medium text-fintech-accent tracking-wide">{totalMarketValue > 0 && h.marketValue ? ((h.marketValue / totalMarketValue) * 100).toFixed(2) : '0.00'}%</td>;
+      case 'marketValue': return <td key="marketValue" style={getColumnStyle(visibleColumns.marketValue, '104px')} className="text-right font-semibold text-white">{hideValues ? '****' : formatCurrency(convertValue(h.marketValue || 0, h.currency))}</td>;
       case 'dailyChange': return (
-        <td key="dailyChange" style={getColumnStyle(visibleColumns.dailyChange, '140px')} className={`text-right font-bold ${(h.dailyChange || 0) >= 0 ? 'text-fintech-profit' : 'text-fintech-loss'}`}>
+        <td key="dailyChange" style={getColumnStyle(visibleColumns.dailyChange, '106px')} className={`text-right font-bold ${(h.dailyChange || 0) >= 0 ? 'text-fintech-profit' : 'text-fintech-loss'}`}>
           <div className="flex flex-col items-end">
             <span>{hideValues ? '****' : `${(h.dailyChange || 0) >= 0 ? '+' : ''}${formatCurrency(convertValue((h.dailyChange || 0) * h.quantity, h.currency))}`}</span>
-            <span className="text-sm opacity-80">{(h.dailyChangePct || 0) >= 0 ? '+' : ''}{(h.dailyChangePct || 0).toFixed(2)}%</span>
+            <span className="text-xs opacity-80">{(h.dailyChangePct || 0) >= 0 ? '+' : ''}{(h.dailyChangePct || 0).toFixed(2)}%</span>
           </div>
         </td>
       );
       case 'unrealizedPL': return (
-        <td key="unrealizedPL" style={getColumnStyle(visibleColumns.unrealizedPL, '140px')} className={`text-right font-bold ${isRowProfit ? 'text-fintech-profit' : 'text-fintech-loss'}`}>
+        <td key="unrealizedPL" style={getColumnStyle(visibleColumns.unrealizedPL, '110px')} className={`text-right font-bold ${isRowProfit ? 'text-fintech-profit' : 'text-fintech-loss'}`}>
           <div className="flex flex-col items-end">
             <span>{hideValues ? '****' : `${isRowProfit ? '+' : ''}${formatCurrency(convertValue(h.unrealizedPL || 0, h.currency))}`}</span>
-            <span className="text-sm opacity-80">{isRowProfit ? '+' : ''}{(h.unrealizedPLPercent || 0).toFixed(2)}%</span>
+            <span className="text-xs opacity-80">{isRowProfit ? '+' : ''}{(h.unrealizedPLPercent || 0).toFixed(2)}%</span>
           </div>
         </td>
       );
       case 'rsi14': return (
-        <td key="rsi14" style={getColumnStyle(visibleColumns.rsi14, '135px')} className="text-right">
+        <td key="rsi14" style={getColumnStyle(visibleColumns.rsi14, '118px')} className="text-right">
           {(() => {
             const val = typeof h.rsi14 === 'number' && Number.isFinite(h.rsi14) ? h.rsi14 : null;
             const sig = getRsiSignal(val);
             if (val === null) {
               return <span className="text-fintech-muted text-xs opacity-50" title={sig.description}>-</span>;
             }
-            const clamped = Math.max(0, Math.min(100, val));
+            const clamped = Math.max(4, Math.min(96, val));
             return (
               <div className="flex flex-col items-end gap-1" title={sig.description}>
                 <div className="flex items-center gap-1.5">
@@ -1368,7 +1371,7 @@ export default function Dashboard() {
                     {sig.shortLabel}
                   </span>
                 </div>
-                <div className="relative w-24 h-1.5 rounded-full bg-slate-800/90 overflow-visible">
+                <div className="relative w-20 h-1.5 rounded-full bg-slate-800/90">
                   <div className="absolute inset-y-0 left-0 w-[30%] rounded-l-full bg-emerald-500/25" />
                   <div className="absolute inset-y-0 right-0 w-[30%] rounded-r-full bg-rose-500/25" />
                   <div className="absolute top-0 bottom-0 left-[30%] w-px bg-emerald-400/50" />
@@ -1384,7 +1387,7 @@ export default function Dashboard() {
         </td>
       );
       case 'aiScore': return (
-        <td key="aiScore" style={getColumnStyle(visibleColumns.aiScore, '110px')} className="text-right">
+        <td key="aiScore" style={getColumnStyle(visibleColumns.aiScore, '92px')} className="text-right">
           {(() => {
             const aiData = aiResults.find(r => r.symbol === h.symbol);
             if (!aiData) return <span className="text-fintech-muted text-xs opacity-50">-</span>;
@@ -1408,7 +1411,7 @@ export default function Dashboard() {
         </td>
       );
       case 'yieldPct': return (
-        <td key="yieldPct" style={getColumnStyle(visibleColumns.yieldPct, '100px')} className="text-right">
+        <td key="yieldPct" style={getColumnStyle(visibleColumns.yieldPct, '84px')} className="text-right">
           <div className="text-fintech-muted">{(h.yieldPct || 0).toFixed(2)}%</div>
           {(h.exDividendDate || h.dividendDate) && (
             <div className="text-[10px] text-fintech-muted flex flex-col mt-1 items-end opacity-80">
@@ -1419,14 +1422,14 @@ export default function Dashboard() {
         </td>
       );
       case 'dividends': return (
-        <td key="dividends" style={getColumnStyle(visibleColumns.dividends, '120px')} className="text-right">
+        <td key="dividends" style={getColumnStyle(visibleColumns.dividends, '88px')} className="text-right">
           <div className="text-fintech-profit font-medium">
             {hideValues ? '****' : formatCurrency(convertValue(h.totalDividendsReceived || 0, h.currency))}
           </div>
         </td>
       );
-      case 'sector': return <td key="sector" style={getColumnStyle(visibleColumns.sector, '150px')} className="text-sm text-fintech-muted truncate max-w-[130px]" title={h.sector}>{h.sector || 'Unknown'}</td>;
-      case 'industry': return <td key="industry" style={getColumnStyle(visibleColumns.industry, '150px')} className="text-sm text-fintech-muted truncate max-w-[130px]" title={h.industry}>{h.industry || 'Unknown'}</td>;
+      case 'sector': return <td key="sector" style={getColumnStyle(visibleColumns.sector, '125px')} className="text-sm text-fintech-muted truncate max-w-[125px]" title={h.sector}>{h.sector || 'Unknown'}</td>;
+      case 'industry': return <td key="industry" style={getColumnStyle(visibleColumns.industry, '125px')} className="text-sm text-fintech-muted truncate max-w-[125px]" title={h.industry}>{h.industry || 'Unknown'}</td>;
       default: return null;
     }
   };
@@ -1954,20 +1957,20 @@ export default function Dashboard() {
           </div>
           
           <div className="bg-fintech-card border border-fintech-border rounded-2xl shadow-xl overflow-hidden mb-12">
-            {/* Desktop Full Table (md and up — unchanged) */}
-            <div className="overflow-x-auto no-scrollbar">
+            {/* Desktop Full Table (md and up) */}
+            <div className="overflow-x-auto">
               <table 
-                className="text-left border-collapse transition-all duration-300"
+                className="text-left border-collapse transition-all duration-300 text-sm"
                 style={{
                   width: '100%',
-                  minWidth: `${Math.max(600, Math.round((visibleCount / totalPossibleColumns) * 1000))}px`
+                  minWidth: `${Math.max(600, Math.round((visibleCount / totalPossibleColumns) * 960))}px`
                 }}
               >
                 <thead>
-                  <tr className="bg-fintech-bg/50 border-b border-fintech-border text-fintech-muted text-sm uppercase tracking-wider">
-                    <th style={getColumnStyle(visibleColumns.index, '48px', '48px')} className="font-semibold text-center hidden md:table-cell">#</th>
+                  <tr className="bg-fintech-bg/50 border-b border-fintech-border text-fintech-muted text-xs uppercase tracking-wider">
+                    <th style={getColumnStyle(visibleColumns.index, '36px', '36px')} className="font-semibold text-center hidden md:table-cell">#</th>
                     {columnOrder.map(col => renderHeader(col))}
-                    <th style={getColumnStyle(visibleColumns.actions, '80px')} className="font-semibold text-center sticky right-0 bg-fintech-card border-l border-fintech-border z-10">Actions</th>
+                    <th style={getColumnStyle(visibleColumns.actions, '56px', '56px')} className="font-semibold text-center sticky right-0 bg-fintech-card border-l border-fintech-border z-10">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-fintech-border">
@@ -1988,10 +1991,10 @@ export default function Dashboard() {
                           <tr
                             className={`hover:bg-fintech-bg/30 transition-colors group/row ${isExpanded ? 'bg-fintech-bg/10' : ''}`}
                           >
-                            <td style={getColumnStyle(visibleColumns.index, '48px', '48px')} className="text-center text-fintech-muted font-medium hidden md:table-cell">{i + 1}</td>
+                            <td style={getColumnStyle(visibleColumns.index, '36px', '36px')} className="text-center text-fintech-muted font-medium hidden md:table-cell">{i + 1}</td>
                             {columnOrder.map(col => renderCell(col, h, isRowProfit, hideValues))}
                             <td 
-                              style={getColumnStyle(visibleColumns.actions, '80px')} 
+                              style={getColumnStyle(visibleColumns.actions, '56px', '56px')} 
                               className="text-center text-fintech-muted sticky right-0 bg-fintech-card border-l border-fintech-border z-10 cursor-pointer hover:bg-fintech-border/30 transition-colors"
                               onClick={() => toggleRow(h.symbol)}
                             >
