@@ -19,6 +19,7 @@ import { useConversionTimer } from '@/hooks/useConversionTimer';
 import { fetchWithUtcAuth } from '@/lib/marketFetch';
 import { exportPortfolioToCsv, exportPortfolioToExcel, copyPortfolioForGoogleSheets } from '@/lib/exportPortfolio';
 import { computeHoldingMetrics } from '@/lib/portfolioMath';
+import { calculatePiggyBankDividends } from '@/lib/dividends';
 import { getRsiSignal } from '@/lib/rsi';
 
 const CHART_COLORS = [
@@ -1207,7 +1208,10 @@ export default function Dashboard() {
   // Calculate totals (converting everything to selected currency)
   const totalMarketValue = filteredHoldings.reduce((sum, h) => sum + convertValue(h.marketValue || 0, h.currency), 0);
   const totalCostBasis = filteredHoldings.reduce((sum, h) => sum + convertValue(h.avgBuyPrice * h.quantity, h.currency), 0);
-  const totalPortfolioDividends = filteredHoldings.reduce((sum, h) => sum + convertValue(h.totalDividendsReceived || 0, h.currency), 0);
+  const dividendHoldingsSource = selectedPortfolioSymbols.length > 0
+    ? holdings.filter(h => selectedPortfolioSymbols.includes(h.symbol))
+    : holdings;
+  const totalPortfolioDividends = calculatePiggyBankDividends(holdings, convertValue, selectedPortfolioSymbols);
   // Realized P/L is extremely hard to calculate accurately without complex FIFO handling, so we rely on Unrealized against open cost basis.
   const totalUnrealizedPL = totalMarketValue - totalCostBasis;
   const totalYieldSum = filteredHoldings.reduce((sum, h) => sum + ((h.yieldPct || 0) * convertValue(h.marketValue || 0, h.currency)), 0);
@@ -3737,7 +3741,7 @@ export default function Dashboard() {
             <div className="p-6 overflow-y-auto">
               {(() => {
                 let allDividends: any[] = [];
-                holdings.forEach((h: any) => {
+                dividendHoldingsSource.forEach((h: any) => {
                   if (h.dividendHistory) {
                     allDividends = allDividends.concat(h.dividendHistory);
                   }
@@ -3747,7 +3751,7 @@ export default function Dashboard() {
                 if (allDividends.length === 0) {
                   return (
                     <div className="text-center py-10">
-                      <p className="text-fintech-muted">No dividend history found for your current holdings.</p>
+                      <p className="text-fintech-muted">No dividend history found for your holdings.</p>
                     </div>
                   );
                 }
@@ -3770,8 +3774,8 @@ export default function Dashboard() {
                             <td className="py-3 text-sm">{new Date(div.date).toLocaleDateString('en-GB')}</td>
                             <td className="py-3 font-medium text-white">{div.symbol}</td>
                             <td className="py-3 text-sm text-right">{div.shares}</td>
-                            <td className="py-3 text-sm text-right text-fintech-muted">{formatCurrency(div.amountPerShare, false, div.currency)}</td>
-                            <td className="py-3 font-bold text-right text-[#00FF88]">{formatCurrency(div.totalPayout, false, div.currency)}</td>
+                            <td className="py-3 text-sm text-right text-fintech-muted">{formatCurrency(convertValue(div.amountPerShare, div.currency))}</td>
+                            <td className="py-3 font-bold text-right text-[#00FF88]">{formatCurrency(convertValue(div.totalPayout, div.currency))}</td>
                           </tr>
                         ))}
                       </tbody>

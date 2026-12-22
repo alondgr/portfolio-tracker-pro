@@ -57,3 +57,31 @@ export function calculateDividends(
 
   return { totalDividendsReceived, dividendHistory };
 }
+
+export interface HoldingDividendSummary {
+  symbol: string;
+  quantity?: number;
+  currency?: string;
+  totalDividendsReceived?: number;
+}
+
+/**
+ * Computes the total Dividend Piggy Bank across ALL holdings (both open and closed positions),
+ * optionally scoped to a set of selected symbols. Money already received into the piggy bank
+ * never disappears when a position is sold.
+ */
+export function calculatePiggyBankDividends(
+  allHoldings: HoldingDividendSummary[],
+  convertValue: (val: number, fromCurrency?: string) => number,
+  selectedSymbols: string[] = []
+): number {
+  const source =
+    selectedSymbols.length > 0
+      ? allHoldings.filter((h) => selectedSymbols.includes(h.symbol))
+      : allHoldings;
+
+  return source.reduce(
+    (sum, h) => sum + convertValue(h.totalDividendsReceived || 0, h.currency),
+    0
+  );
+}

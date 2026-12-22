@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert';
-import { calculateDividends, Transaction, DividendEvent } from '../src/lib/dividends';
+import { calculateDividends, calculatePiggyBankDividends, Transaction, DividendEvent } from '../src/lib/dividends';
 
 test('calculateDividends calculates correct payout based on transaction dates', () => {
   const transactions: Transaction[] = [
@@ -35,4 +35,19 @@ test('calculateDividends calculates correct payout based on transaction dates', 
   const sameDayResult = calculateDividends(sameDayTransactions, dividendEvents, 'AAPL', 'USD');
   assert.strictEqual(sameDayResult.totalDividendsReceived, 30, 'Should not receive dividend on the purchase date, but should for future dates');
   assert.strictEqual(sameDayResult.dividendHistory.length, 2, 'Should only have 2 dividend events recorded');
+});
+
+test('calculatePiggyBankDividends retains dividends from fully sold (closed) positions', () => {
+  const holdings = [
+    { symbol: 'NVDA', quantity: 10, currency: 'USD', totalDividendsReceived: 12.5 },
+    { symbol: 'MSTY', quantity: 0, currency: 'USD', totalDividendsReceived: 450.0 },
+  ];
+
+  // All assets: closed position dividends stay in the piggy bank
+  const totalAll = calculatePiggyBankDividends(holdings, (v) => v);
+  assert.strictEqual(totalAll, 462.5);
+
+  // Filtered to specific symbol: only selected symbol included
+  const totalFiltered = calculatePiggyBankDividends(holdings, (v) => v, ['NVDA']);
+  assert.strictEqual(totalFiltered, 12.5);
 });
