@@ -21,6 +21,7 @@ import { exportPortfolioToCsv, exportPortfolioToExcel, copyPortfolioForGoogleShe
 import { computeHoldingMetrics } from '@/lib/portfolioMath';
 import { calculatePiggyBankDividends } from '@/lib/dividends';
 import { getRsiSignal } from '@/lib/rsi';
+import { getUsMarketStatus, UsMarketStatus } from '@/lib/marketStatus';
 
 const CHART_COLORS = [
   '#3B82F6', '#10B981', '#6366F1', '#8B5CF6', '#EC4899', '#F43F5E', '#F59E0B', '#14B8A6', '#06B6D4',
@@ -360,6 +361,7 @@ export default function Dashboard() {
   const [selectedCurrency, setSelectedCurrency] = useState('USD');
   const [rates, setRates] = useState<Record<string, number>>({ USD: 1 });
   const [mountedDateStr, setMountedDateStr] = useState<string>('');
+  const [marketStatus, setMarketStatus] = useState<UsMarketStatus | null>(null);
 
   const currencySymbols: Record<string, string> = {
     USD: '$',
@@ -377,6 +379,11 @@ export default function Dashboard() {
     setFormData(prev => ({ ...prev, date: prev.date || todayIso }));
     setTxnForm(prev => ({ ...prev, date: prev.date || todayIso }));
     setMountedDateStr(new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' }));
+    setMarketStatus(getUsMarketStatus());
+    const interval = setInterval(() => {
+      setMarketStatus(getUsMarketStatus());
+    }, 60_000);
+    return () => clearInterval(interval);
   }, []);
 
   // Inline Edit Transaction state
@@ -1457,6 +1464,29 @@ export default function Dashboard() {
             />
             {rates.ILS ? `₪${rates.ILS.toFixed(2)}` : 'FX'}
           </span>
+          {marketStatus && (
+            <span
+              className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full border text-[10px] font-bold shrink-0 ${
+                marketStatus.isOpen
+                  ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
+                  : marketStatus.phase === 'PRE_MARKET' || marketStatus.phase === 'AFTER_HOURS'
+                  ? 'bg-amber-500/15 border-amber-500/35 text-amber-300'
+                  : 'bg-rose-500/15 border-rose-500/35 text-rose-300'
+              }`}
+              title={`${marketStatus.statusLabel} — ${marketStatus.reason} (${marketStatus.etTimeLabel})`}
+            >
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  marketStatus.isOpen
+                    ? 'bg-emerald-400 animate-pulse'
+                    : marketStatus.phase === 'PRE_MARKET' || marketStatus.phase === 'AFTER_HOURS'
+                    ? 'bg-amber-400'
+                    : 'bg-rose-400'
+                }`}
+              />
+              {marketStatus.isOpen ? 'Open' : 'Closed'}
+            </span>
+          )}
           {selectedPortfolioSymbols.length > 0 && (
             <button
               type="button"
@@ -1528,6 +1558,40 @@ export default function Dashboard() {
             <p className="text-xs uppercase tracking-widest text-fintech-accent/60 mt-1 font-bold">
               Last Updated: {lastUpdated}
             </p>
+          )}
+          {marketStatus && (
+            <div
+              className={`inline-flex flex-wrap items-center gap-2 mt-2.5 px-3 py-1 rounded-full border text-xs font-semibold ${
+                marketStatus.isOpen
+                  ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                  : marketStatus.phase === 'PRE_MARKET' || marketStatus.phase === 'AFTER_HOURS'
+                  ? 'bg-amber-500/10 border-amber-500/30 text-amber-300'
+                  : 'bg-rose-500/10 border-rose-500/30 text-rose-300'
+              }`}
+              title={`US Equities (NYSE / NASDAQ) · ${marketStatus.etTimeLabel}`}
+            >
+              <span className="relative flex h-2 w-2 shrink-0">
+                {marketStatus.isOpen && (
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                )}
+                <span
+                  className={`relative inline-flex rounded-full h-2 w-2 ${
+                    marketStatus.isOpen
+                      ? 'bg-emerald-400'
+                      : marketStatus.phase === 'PRE_MARKET' || marketStatus.phase === 'AFTER_HOURS'
+                      ? 'bg-amber-400'
+                      : 'bg-rose-400'
+                  }`}
+                />
+              </span>
+              <span className="uppercase tracking-wider font-bold">
+                {marketStatus.statusLabel}
+              </span>
+              <span className="opacity-40">•</span>
+              <span className="text-slate-200/90 font-medium">
+                {marketStatus.reason}
+              </span>
+            </div>
           )}
         </div>
         <div className="flex flex-wrap gap-4 items-center w-full lg:w-auto">
