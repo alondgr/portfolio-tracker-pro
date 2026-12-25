@@ -15,13 +15,9 @@ export interface Normalized23HourTick {
 }
 
 /**
- * Formats a Date into YYYY-MM-DD in America/New_York time, rolling forward to
- * the next calendar date at 9:00 PM ET (21:00 ET) for 23/5 U.S. equities sessions.
+ * Extracts calendar parts (year, month, day, hour) in America/New_York time.
  */
-export function computeActiveTradeDateET(
-  referenceDate: Date = new Date(),
-  isPreHoliday: boolean = false
-): string {
+function getEasternTimeParts(referenceDate: Date = new Date()) {
   const formatter = new Intl.DateTimeFormat('en-US', {
     timeZone: 'America/New_York',
     year: 'numeric',
@@ -36,13 +32,49 @@ export function computeActiveTradeDateET(
   const month = Number(parts.find((p) => p.type === 'month')?.value);
   const day = Number(parts.find((p) => p.type === 'day')?.value);
   const hour = Number(parts.find((p) => p.type === 'hour')?.value) % 24;
+  return { year, month, day, hour };
+}
+
+/**
+ * Detects fixed U.S. equity market holiday dates (Christmas Day, New Year's Day,
+ * Independence Day) in Eastern Time so holiday-closed sessions never falsely
+ * trigger Delayed Quote alerts or expect 23/5 overnight ticks.
+ */
+export function isUsMarketHolidayET(referenceDate: Date = new Date()): boolean {
+  const { month, day } = getEasternTimeParts(referenceDate);
+  return (
+    (month === 12 && day === 25) ||
+    (month === 1 && day === 1) ||
+    (month === 7 && day === 4)
+  );
+}
+
+/**
+ * Detects FINRA 23/5 pre-holiday 8:00 PM ET early TRF cutoff windows
+ * (e.g. Christmas Eve Dec 24 & New Year's Eve Dec 31 at/after 20:00 ET).
+ */
+export function isPreHolidayEarlyCutoffET(referenceDate: Date = new Date()): boolean {
+  const { month, day, hour } = getEasternTimeParts(referenceDate);
+  return ((month === 12 && day === 24) || (month === 12 && day === 31)) && hour >= 20;
+}
+
+/**
+ * Formats a Date into YYYY-MM-DD in America/New_York time, rolling forward to
+ * the next calendar date at 9:00 PM ET (21:00 ET) for 23/5 U.S. equities sessions.
+ */
+export function computeActiveTradeDateET(
+  referenceDate: Date = new Date(),
+  isPreHoliday: boolean = false
+): string {
+  const { year, month, day, hour } = getEasternTimeParts(referenceDate);
+  const effectivePreHoliday = isPreHoliday || isPreHolidayEarlyCutoffET(referenceDate);
 
   const baseUtc = new Date(Date.UTC(year, month - 1, day));
 
   // Under FINRA 23/5 rules effective Dec 6, 2026:
   // - Regular weekday overnight sessions roll trade_date forward at 9:00 PM ET (21:00)
   // - Pre-holiday TRFs stop at 8:00 PM ET with no overnight session into the holiday
-  if (!isPreHoliday && hour >= 21) {
+  if (!effectivePreHoliday && hour >= 21) {
     baseUtc.setUTCDate(baseUtc.getUTCDate() + 1);
   }
 
@@ -51,14 +83,15 @@ export function computeActiveTradeDateET(
 
 /**
  * Resolves a provider's raw market state into the unified 23/5 session status.
- * Respects daily 8:00 PM - 9:00 PM ET maintenance breaks and pre-holiday 8:00 PM ET cutoffs.
+ * Respects daily 8:00 PM - 9:00 PM ET maintenance breaks, fixed U.S. market holidays,
+ * and pre-holiday 8:00 PM ET TRF cutoffs.
  */
 export function resolve23HourSessionStatus(
   raw: any,
   referenceDate: Date = new Date()
 ): MarketSessionStatus {
   const status = String(raw?.market_status ?? raw?.marketState ?? '').toUpperCase();
-  const isPreHoliday = Boolean(raw?.is_pre_holiday);
+  const isPreHoliday = Boolean(raw?.is_pre_holiday) || isPreHolidayEarlyCutoffET(referenceDate);
   const activeTradeDate: string =
     typeof raw?.trade_date === 'string' && raw.trade_date.length > 0
       ? raw.trade_date
@@ -68,7 +101,16 @@ export function resolve23HourSessionStatus(
     return { state: 'DAILY_BREAK', activeTradeDate };
   }
 
-  if (isPreHoliday && (status === 'OVERNIGHT' || status === 'LIVE_OVERNIGHT' || status === 'POST')) {
+  if (
+    status === 'CLOSED' ||
+    status === 'HOLIDAY' ||
+    status === 'MARKET_CLOSED' ||
+    (!status && isUsMarketHolidayET(referenceDate))
+  ) {
+    return { state: 'WEEKEND_HOLIDAY_CLOSED', activeTradeDate };
+  }
+
+  if (isPreHoliday && (status === 'OVERNIGHT' || status === 'LIVE_OVERNIGHT' || status === 'POST' || status === 'POSTPOST')) {
     return { state: 'WEEKEND_HOLIDAY_CLOSED', activeTradeDate };
   }
 

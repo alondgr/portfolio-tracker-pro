@@ -68,7 +68,16 @@ export async function GET(request: Request) {
     
     let results = (Array.isArray(quotes) ? quotes : [quotes]).map((q: any) => {
       const normalized = parse23HourEquityTick(q);
-      const sessionState = normalizeTradingSession(q.market_status ?? q.marketState);
+      // Derive freshness session from normalized 23/5 sessionStatus so pre-holiday
+      // cutoffs and holiday-closed states never falsely flash Delayed Quote
+      const sessionState =
+        normalized.sessionStatus.state === 'WEEKEND_HOLIDAY_CLOSED'
+          ? 'CLOSED'
+          : normalized.sessionStatus.state === 'DAILY_BREAK'
+            ? 'DAILY_BREAK'
+            : normalized.sessionStatus.state === 'LIVE_REGULAR'
+              ? 'REGULAR'
+              : normalizeTradingSession(q.market_status ?? q.marketState);
       const rawTime = resolveQuoteTickTimestampIso(q, normalized.sessionStatus);
       const freshness = evaluateQuoteFreshness(rawTime, sessionState);
       const isOvernightOverride =

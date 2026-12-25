@@ -2,10 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   computeActiveTradeDateET,
+  isPreHolidayEarlyCutoffET,
+  isUsMarketHolidayET,
   parse23HourEquityTick,
   resolve23HourSessionStatus,
   resolveQuoteTickTimestampIso,
 } from '../src/lib/quoteNormalizer';
+import { evaluateQuoteFreshness } from '../src/lib/marketSession';
 
 test('parse23HourEquityTick anchors strictly to trade_date and previous_close without reading execution_date', () => {
   const tick = parse23HourEquityTick({
@@ -102,4 +105,47 @@ test('resolveQuoteTickTimestampIso prefers postMarketTime over stale regularMark
     { state: 'LIVE_OVERNIGHT', activeTradeDate: '2026-12-08' }
   );
   assert.equal(iso, freshOvernight.toISOString());
+});
+
+test('Christmas Day & New Year holiday windows render clean Market Closed (Last Close) preserving last daily P/L', () => {
+  // Dec 25, 2026 at 10:30 AM ET (15:30 UTC) — Christmas Day
+  const christmasDay = new Date('2026-12-25T15:30:00Z');
+  assert.equal(isUsMarketHolidayET(christmasDay), true);
+
+  const holidayTick = parse23HourEquityTick(
+    {
+      symbol: 'NVDA',
+      regularMarketPrice: 158.4,
+      regularMarketPreviousClose: 155.0,
+      marketState: 'CLOSED',
+      regularMarketTime: new Date('2026-12-24T18:00:00Z'),
+    },
+    christmasDay
+  );
+  assert.equal(holidayTick.sessionStatus.state, 'WEEKEND_HOLIDAY_CLOSED');
+  assert.equal(holidayTick.price, 158.4);
+  assert.ok(Math.abs(holidayTick.dailyChange - 3.4) < 1e-9);
+
+  const freshness = evaluateQuoteFreshness('2026-12-24T18:00:00.000Z', 'CLOSED');
+  assert.equal(freshness.isStale, false);
+  assert.equal(freshness.label, 'Market Closed (Last Close)');
+
+  // Dec 24, 2026 at 8:30 PM ET (2026-12-25T01:30:00Z) — Pre-holiday 8:00 PM ET TRF halt
+  const christmasEveCutoff = new Date('2026-12-25T01:30:00Z');
+  assert.equal(isPreHolidayEarlyCutoffET(christmasEveCutoff), true);
+  assert.equal(computeActiveTradeDateET(christmasEveCutoff), '2026-12-24');
+
+  const preHolidayStatus = resolve23HourSessionStatus(
+    { marketState: 'POST' },
+    christmasEveCutoff
+  );
+  assert.equal(preHolidayStatus.state, 'WEEKEND_HOLIDAY_CLOSED');
+
+  // Jan 1, 2027 at 11:00 AM ET (16:00 UTC) — New Year's Day
+  const newYearsDay = new Date('2027-01-01T16:00:00Z');
+  assert.equal(isUsMarketHolidayET(newYearsDay), true);
+  assert.equal(
+    resolve23HourSessionStatus({}, newYearsDay).state,
+    'WEEKEND_HOLIDAY_CLOSED'
+  );
 });

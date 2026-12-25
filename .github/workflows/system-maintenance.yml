@@ -42,15 +42,16 @@ jobs:
         # Scoped PAT Policy (Nov 12, 2026): Health scanners use read-only scopes; production branch merges require 'Production Branches: Read-write'.
         run: npm run test:health --if-present
 
-      - name: Verify Schema Drift (--strict-coverage)
+      - name: Verify Schema Drift (--strict-coverage) & Read-Only Public Grants
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN || '' }}
           SUPABASE_YES: '1'
         run: |
           if [ -n "$SUPABASE_ACCESS_TOKEN" ]; then
             npx supabase db diff --remote --strict-coverage || echo "::warning::Schema drift detected between local migrations and remote database"
+            npm run db:audit:grants || echo "::warning::Unable to run read-only public grants audit"
           else
-            echo "Skipping remote pg-delta --strict-coverage check (SUPABASE_ACCESS_TOKEN not configured)."
+            echo "Skipping remote pg-delta --strict-coverage and read-only grants audit (SUPABASE_ACCESS_TOKEN not configured)."
           fi
 
       - name: Create System Maintenance Ticket (GitHub Issue)
