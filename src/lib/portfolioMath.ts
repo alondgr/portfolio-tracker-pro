@@ -7,6 +7,44 @@ export interface RawTransaction {
   createdAt?: string | Date;
 }
 
+export interface RealizedSaleRecord {
+  id?: string;
+  date: string;
+  year: number;
+  quantity: number;
+  avgCost: number;
+  sellPrice: number;
+  costBasis: number;
+  proceeds: number;
+  realizedPL: number;
+  returnPct: number;
+}
+
+/**
+ * Extracts a timezone-safe calendar year (YYYY) from an ISO date string or Date.
+ */
+export function extractCalendarYear(dateValue: string | Date): number {
+  if (typeof dateValue === 'string') {
+    const match = dateValue.trim().match(/^(\d{4})-/);
+    if (match) return Number(match[1]);
+  }
+  const dt = new Date(dateValue);
+  return Number.isNaN(dt.getTime()) ? new Date().getUTCFullYear() : dt.getUTCFullYear();
+}
+
+/**
+ * Normalizes a date value to YYYY-MM-DD in UTC.
+ */
+export function normalizeIsoDate(dateValue: string | Date): string {
+  if (typeof dateValue === 'string') {
+    const match = dateValue.trim().match(/^(\d{4}-\d{2}-\d{2})/);
+    if (match) return match[1];
+  }
+  const dt = new Date(dateValue);
+  if (Number.isNaN(dt.getTime())) return '';
+  return dt.toISOString().slice(0, 10);
+}
+
 /**
  * Deterministic chronological sort for portfolio transactions:
  * 1. Sort by calendar date ascending (YYYY-MM-DD).
@@ -32,8 +70,9 @@ export function sortTransactionsChronologically<T extends RawTransaction>(transa
 }
 
 /**
- * Computes total shares, average buy price, total cost basis, and realized P/L
- * from a list of transactions, properly handling BUY, SELL, and SET_AVG_PRICE.
+ * Computes total shares, average buy price, total cost basis, realized P/L,
+ * and per-sale realized P/L records from a list of transactions,
+ * properly handling BUY, SELL, and SET_AVG_PRICE.
  */
 export function computeHoldingMetrics<T extends RawTransaction>(transactions: T[]) {
   const chronologicalTxns = sortTransactionsChronologically(transactions);
@@ -42,6 +81,7 @@ export function computeHoldingMetrics<T extends RawTransaction>(transactions: T[
   let totalCostBasis = 0;
   let realizedPL = 0;
   let pendingOverridePrice: number | null = null;
+  const realizedSales: RealizedSaleRecord[] = [];
 
   for (const t of chronologicalTxns) {
     const qty = Number(t.quantity) || 0;
@@ -59,10 +99,30 @@ export function computeHoldingMetrics<T extends RawTransaction>(transactions: T[
       const currentAvgCost = totalQty > 0 ? totalCostBasis / totalQty : 0;
       const costOfSoldShares = currentAvgCost * qty;
       const saleProceeds = qty * price;
+      const salePL = saleProceeds - costOfSoldShares;
+      const returnPct = costOfSoldShares > 0 ? (salePL / costOfSoldShares) * 100 : 0;
 
-      realizedPL += saleProceeds - costOfSoldShares;
+      realizedPL += salePL;
+      realizedSales.push({
+        id: t.id,
+        date: normalizeIsoDate(t.date),
+        year: extractCalendarYear(t.date),
+        quantity: qty,
+        avgCost: currentAvgCost,
+        sellPrice: price,
+        costBasis: costOfSoldShares,
+        proceeds: saleProceeds,
+        realizedPL: salePL,
+        returnPct,
+      });
+
       totalQty -= qty;
-      totalCostBasis = totalQty <= 0 ? 0 : totalCostBasis - costOfSoldShares;
+      if (totalQty <= 1e-9) {
+        totalQty = totalQty < 0 ? totalQty : 0;
+        totalCostBasis = 0;
+      } else {
+        totalCostBasis = Math.max(0, totalCostBasis - costOfSoldShares);
+      }
     } else if (t.type === 'SET_AVG_PRICE') {
       if (totalQty > 0) {
         totalCostBasis = totalQty * price;
@@ -85,6 +145,7 @@ export function computeHoldingMetrics<T extends RawTransaction>(transactions: T[
     avgBuyPrice,
     totalCostBasis,
     realizedPL,
+    realizedSales,
     chronologicalTxns,
     ledgerTxns: [...chronologicalTxns].reverse(),
   };

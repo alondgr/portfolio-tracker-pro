@@ -7,6 +7,7 @@ import TickerTape from '@/components/TickerTape';
 import WisdomQuote from '@/components/WisdomQuote';
 import TopMoversWidget from '@/components/TopMoversWidget';
 import TopMarketCapWidget from '@/components/TopMarketCapWidget';
+import RealizedPLWidget from '@/components/RealizedPLWidget';
 import MobileHoldingsView from '@/components/MobileHoldingsView';
 import MobileAssetSheet from '@/components/MobileAssetSheet';
 import { 
@@ -196,7 +197,7 @@ export default function Dashboard() {
   const [selectedPortfolioSymbols, setSelectedPortfolioSymbols] = useState<string[]>([]);
   const [showPortfolioDropdown, setShowPortfolioDropdown] = useState(false);
   const [mobileTab, setMobileTab] = useState<'holdings' | 'watchlist' | 'charts' | 'tools'>('holdings');
-  const [mobileChartTab, setMobileChartTab] = useState<'perf' | 'mix' | 'movers' | 'top100'>('perf');
+  const [mobileChartTab, setMobileChartTab] = useState<'realized' | 'perf' | 'mix' | 'movers' | 'top100'>('perf');
   const [selectedMobileSymbol, setSelectedMobileSymbol] = useState<string | null>(null);
   const [fxStatus, setFxStatus] = useState<string>('LIVE');
 
@@ -206,6 +207,7 @@ export default function Dashboard() {
   const [showWidgetsDropdown, setShowWidgetsDropdown] = useState(false);
   const [exportToast, setExportToast] = useState<string | null>(null);
   const [visibleWidgets, setVisibleWidgets] = useState<Record<string, boolean>>({
+    realizedPL: true,
     topMovers: true,
     topMarketCap: true,
     performanceChart: true,
@@ -1695,6 +1697,7 @@ export default function Dashboard() {
                   <span className="text-sm font-semibold text-white">Dashboard Widgets</span>
                 </div>
                 {[
+                  { id: 'realizedPL', label: 'Realized P/L (Annual)' },
                   { id: 'topMovers', label: 'Top Movers & Leaders' },
                   { id: 'topMarketCap', label: 'Top 100 by Market Cap' },
                   { id: 'performanceChart', label: 'Performance Chart' },
@@ -2292,8 +2295,9 @@ export default function Dashboard() {
           {/* Charts & Market Widgets Section (Single sub-tabbed view on mobile, full stack on desktop) */}
           <div className={mobileTab === 'charts' ? 'block' : 'hidden md:block'}>
             {/* Mobile Chart Sub-Tabs (Zero Stacking) */}
-            <div className="md:hidden grid grid-cols-4 gap-1 rounded-xl bg-slate-900 border border-fintech-border p-1 mb-3">
+            <div className="md:hidden grid grid-cols-5 gap-1 rounded-xl bg-slate-900 border border-fintech-border p-1 mb-3">
               {[
+                { id: 'realized', label: 'Realized' },
                 { id: 'perf', label: 'Perf' },
                 { id: 'mix', label: 'Mix' },
                 { id: 'movers', label: 'Movers' },
@@ -2302,8 +2306,8 @@ export default function Dashboard() {
                 <button
                   key={t.id}
                   type="button"
-                  onClick={() => setMobileChartTab(t.id as 'perf' | 'mix' | 'movers' | 'top100')}
-                  className={`py-1.5 rounded-lg text-[11px] font-bold transition-colors ${
+                  onClick={() => setMobileChartTab(t.id as 'realized' | 'perf' | 'mix' | 'movers' | 'top100')}
+                  className={`py-1.5 rounded-lg text-[10px] font-bold transition-colors ${
                     mobileChartTab === t.id
                       ? 'bg-fintech-accent text-white shadow-sm'
                       : 'text-slate-400 hover:text-white'
@@ -2313,6 +2317,18 @@ export default function Dashboard() {
                 </button>
               ))}
             </div>
+
+            {visibleWidgets.realizedPL && (
+              <div className={mobileChartTab === 'realized' ? 'block' : 'hidden md:block'}>
+                <RealizedPLWidget
+                  holdings={dividendHoldingsSource}
+                  hideValues={hideValues}
+                  convertValue={convertValue}
+                  formatCurrency={formatCurrency}
+                  onSelectSymbol={(sym) => setExplanationSymbol(sym)}
+                />
+              </div>
+            )}
 
             {visibleWidgets.topMovers && (
               <div className={mobileChartTab === 'movers' ? 'block' : 'hidden md:block'}>
