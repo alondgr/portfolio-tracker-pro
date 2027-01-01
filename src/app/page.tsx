@@ -8,6 +8,7 @@ import WisdomQuote from '@/components/WisdomQuote';
 import TopMoversWidget from '@/components/TopMoversWidget';
 import TopMarketCapWidget from '@/components/TopMarketCapWidget';
 import RealizedPLWidget from '@/components/RealizedPLWidget';
+import AiMetricsGuideModal from '@/components/AiMetricsGuideModal';
 import MobileHoldingsView from '@/components/MobileHoldingsView';
 import MobileAssetSheet from '@/components/MobileAssetSheet';
 import { 
@@ -192,6 +193,7 @@ export default function Dashboard() {
   const [aiLoading, setAiLoading] = useState(false);
   const [aiResults, setAiResults] = useState<any[]>([]);
   const [aiModelView, setAiModelView] = useState<'garp' | 'moat' | 'value' | 'confluence' | 'trinity'>('confluence');
+  const [showAiGuideModal, setShowAiGuideModal] = useState(false);
 
   // Portfolio Multi-Select & Mobile View State
   const [selectedPortfolioSymbols, setSelectedPortfolioSymbols] = useState<string[]>([]);
@@ -1273,7 +1275,7 @@ export default function Dashboard() {
     }))
   ];
 
-  const SortableHeader = ({ label, sortKey, alignRight = false, alignCenter = false, className = "", style = {}, draggable, onDragStart, onDragOver, onDrop, onDragEnd }: { label: string, sortKey: string, alignRight?: boolean, alignCenter?: boolean, className?: string, style?: React.CSSProperties, draggable?: boolean, onDragStart?: any, onDragOver?: any, onDrop?: any, onDragEnd?: any }) => {
+  const SortableHeader = ({ label, sortKey, alignRight = false, alignCenter = false, className = "", style = {}, draggable, onDragStart, onDragOver, onDrop, onDragEnd, onInfoClick, infoTitle }: { label: string, sortKey: string, alignRight?: boolean, alignCenter?: boolean, className?: string, style?: React.CSSProperties, draggable?: boolean, onDragStart?: any, onDragOver?: any, onDrop?: any, onDragEnd?: any, onInfoClick?: () => void, infoTitle?: string }) => {
     return (
       <th
         className={`font-semibold cursor-pointer select-none group hover:text-white transition-colors ${alignRight ? 'text-right' : alignCenter ? 'text-center' : ''} ${className}`}
@@ -1287,6 +1289,20 @@ export default function Dashboard() {
       >
         <div className={`flex items-center gap-1 ${alignRight ? 'justify-end' : alignCenter ? 'justify-center' : ''}`}>
           {label}
+          {onInfoClick && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onInfoClick();
+              }}
+              className="text-indigo-400/80 hover:text-indigo-300 transition-colors p-0.5 rounded-full hover:bg-indigo-500/15"
+              title={infoTitle || 'Metric explanation'}
+              aria-label={infoTitle || 'Metric explanation'}
+            >
+              <Info size={13} />
+            </button>
+          )}
           {sortConfig?.key === sortKey ? (
             sortConfig.direction === 'asc' ? (
               <ChevronUp size={14} className="text-fintech-accent" />
@@ -1324,7 +1340,7 @@ export default function Dashboard() {
       case 'dailyChange': return <SortableHeader key={colId} label="Daily Chg" sortKey="dailyChange" alignRight style={getColumnStyle(visibleColumns.dailyChange, '106px')} {...dragProps} />;
       case 'unrealizedPL': return <SortableHeader key={colId} label="Open P/L" sortKey="unrealizedPL" alignRight style={getColumnStyle(visibleColumns.unrealizedPL, '110px')} {...dragProps} />;
       case 'rsi14': return <SortableHeader key={colId} label="RSI (14)" sortKey="rsi14" alignRight style={getColumnStyle(visibleColumns.rsi14, '118px')} {...dragProps} />;
-      case 'aiScore': return <SortableHeader key={colId} label="AI Score" sortKey="aiScore" alignRight style={getColumnStyle(visibleColumns.aiScore, '92px')} {...dragProps} />;
+      case 'aiScore': return <SortableHeader key={colId} label="AI Score" sortKey="aiScore" alignRight style={getColumnStyle(visibleColumns.aiScore, '96px')} onInfoClick={() => setShowAiGuideModal(true)} infoTitle="What do G, M, V mean?" {...dragProps} />;
       case 'yieldPct': return <SortableHeader key={colId} label="Div Yield" sortKey="yieldPct" alignRight style={getColumnStyle(visibleColumns.yieldPct, '84px')} {...dragProps} />;
       case 'dividends': return <SortableHeader key={colId} label="Divs" sortKey="totalDividendsReceived" alignRight style={getColumnStyle(visibleColumns.dividends, '88px')} {...dragProps} />;
       case 'sector': return <SortableHeader key={colId} label="Sector" sortKey="sector" style={getColumnStyle(visibleColumns.sector, '125px')} {...dragProps} />;
@@ -2394,6 +2410,15 @@ export default function Dashboard() {
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
+                    onClick={() => setShowAiGuideModal(true)}
+                    className="p-1.5 rounded-lg bg-slate-900 border border-indigo-500/30 text-indigo-300"
+                    title="Explain G, M, V AI metrics"
+                    aria-label="Explain G, M, V AI metrics"
+                  >
+                    <Info size={13} />
+                  </button>
+                  <button
+                    type="button"
                     onClick={runAiAnalysis}
                     disabled={aiLoading || watchlist.length === 0}
                     className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-500/20 border border-indigo-500/30 text-[11px] font-bold text-indigo-300 disabled:opacity-50"
@@ -2740,6 +2765,15 @@ export default function Dashboard() {
                 )}
               </div>
               <div className="flex gap-2 self-end md:self-auto">
+                <button
+                  type="button"
+                  onClick={() => setShowAiGuideModal(true)}
+                  className="text-xs px-3 py-2 bg-slate-900/90 border border-indigo-500/30 text-indigo-300 rounded-lg hover:border-indigo-400 hover:text-white transition-colors font-semibold flex items-center gap-1.5"
+                  title="Explain G (GARP), M (Moat), and V (Value) AI metrics"
+                >
+                  <Info size={14} />
+                  <span>G · M · V Guide</span>
+                </button>
                 <button 
                   onClick={runAiAnalysis}
                   disabled={aiLoading || watchlist.length === 0}
@@ -2761,6 +2795,31 @@ export default function Dashboard() {
                 </button>
               </div>
             </div>
+
+            {aiResults.length > 0 && (
+              <div className="mb-5 flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-xl bg-slate-900/70 border border-indigo-500/20 text-xs">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-slate-300">
+                  <span>
+                    <strong className="text-indigo-300 font-mono">G (GARP):</strong> Growth at a reasonable price
+                  </span>
+                  <span className="text-slate-600 hidden sm:inline">•</span>
+                  <span>
+                    <strong className="text-purple-300 font-mono">M (Moat):</strong> Cash flow &amp; balance-sheet safety
+                  </span>
+                  <span className="text-slate-600 hidden sm:inline">•</span>
+                  <span>
+                    <strong className="text-amber-300 font-mono">V (Value):</strong> Discounted valuation multiples
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowAiGuideModal(true)}
+                  className="text-indigo-300 hover:text-white font-semibold inline-flex items-center gap-1 shrink-0 transition-colors"
+                >
+                  <Info size={12} /> Full breakdown
+                </button>
+              </div>
+            )}
             
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
               {[...watchlist].sort((a, b) => {
@@ -3872,6 +3931,12 @@ export default function Dashboard() {
           </div>
         </div>
       )}
+
+      {/* AI Metrics (G, M, V) Guide Modal */}
+      <AiMetricsGuideModal
+        open={showAiGuideModal}
+        onClose={() => setShowAiGuideModal(false)}
+      />
 
     </div>
   );

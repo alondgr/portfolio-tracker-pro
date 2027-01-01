@@ -54,6 +54,7 @@ export default function MobileAssetSheet({
   submitLoading,
 }: MobileAssetSheetProps) {
   const [showLedger, setShowLedger] = useState(false);
+  const [showAiLegend, setShowAiLegend] = useState(false);
 
   if (!holding) return null;
 
@@ -243,9 +244,19 @@ export default function MobileAssetSheet({
         {aiData && (
           <div className="mt-3 rounded-xl bg-indigo-950/30 border border-indigo-500/25 p-2.5">
             <div className="flex items-center justify-between mb-1.5">
-              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-300">
-                <Sparkles size={12} /> AI Fundamental Score
-              </span>
+              <div className="flex items-center gap-1.5">
+                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-300">
+                  <Sparkles size={12} /> AI Fundamental Score
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowAiLegend(!showAiLegend)}
+                  className="text-indigo-400/80 hover:text-indigo-200 p-0.5 rounded-full"
+                  aria-label="Explain G, M, V metrics"
+                >
+                  <Info size={12} />
+                </button>
+              </div>
               {(isTrinity || isConfluence) && (
                 <span
                   className={`text-[9px] font-bold px-2 py-0.5 rounded-full ${
@@ -260,18 +271,34 @@ export default function MobileAssetSheet({
             </div>
             <div className="grid grid-cols-3 gap-2 text-center font-mono text-xs">
               <div className="rounded-lg bg-slate-900/80 py-1">
-                <div className="text-[10px] text-indigo-300">GARP</div>
+                <div className="text-[10px] text-indigo-300">GARP (G)</div>
                 <div className="font-bold text-white">{aiData.garpScore}</div>
               </div>
               <div className="rounded-lg bg-slate-900/80 py-1">
-                <div className="text-[10px] text-purple-300">MOAT</div>
+                <div className="text-[10px] text-purple-300">MOAT (M)</div>
                 <div className="font-bold text-white">{aiData.moatScore}</div>
               </div>
               <div className="rounded-lg bg-slate-900/80 py-1">
-                <div className="text-[10px] text-amber-300">VALUE</div>
+                <div className="text-[10px] text-amber-300">VALUE (V)</div>
                 <div className="font-bold text-white">{aiData.valueScore}</div>
               </div>
             </div>
+            {showAiLegend && (
+              <div className="mt-2 pt-2 border-t border-indigo-500/20 space-y-1 text-[11px] text-slate-300 leading-snug">
+                <p>
+                  <strong className="text-indigo-300">G (GARP):</strong> Growth at a reasonable price (revenue growth, margins, ROE, forward P/E).
+                </p>
+                <p>
+                  <strong className="text-purple-300">M (Moat):</strong> Cash-flow yield, low debt, ROA &amp; defensive stability.
+                </p>
+                <p>
+                  <strong className="text-amber-300">V (Value):</strong> Valuation discount (P/B, EV/EBITDA, P/S &amp; dividend yield).
+                </p>
+                <p className="text-[10px] text-slate-400">
+                  Scored 10–99 (50 neutral). 75+ on 2 = Confluence; 75+ on all 3 = Trinity.
+                </p>
+              </div>
+            )}
           </div>
         )}
 
