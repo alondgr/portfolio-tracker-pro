@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
 import AllocationCharts from '@/components/AllocationCharts';
 import PerformanceChart from '@/components/PerformanceChart';
 import TickerTape from '@/components/TickerTape';
@@ -14,7 +15,7 @@ import MobileAssetSheet from '@/components/MobileAssetSheet';
 import { 
   Building2, ChevronDown, ChevronUp, LogOut, Search, TrendingDown, TrendingUp, X, Check,
   ArrowUpDown, RefreshCw, Plus, Star, AlertCircle, RefreshCcw, Trash2, Edit2, Eye, EyeOff, Coins, Info, Sparkles,
-  Download, FileSpreadsheet, Copy, ExternalLink, LayoutGrid, BarChart3, SlidersHorizontal, Flame
+  Download, FileSpreadsheet, Copy, ExternalLink, LayoutGrid, BarChart3, SlidersHorizontal, Flame, UploadCloud
 } from 'lucide-react';
 import { useUser, SignUpButton, UserButton } from '@clerk/nextjs';
 import { useConversionTimer } from '@/hooks/useConversionTimer';
@@ -1517,6 +1518,13 @@ export default function Dashboard() {
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
+          <Link
+            href="/reports"
+            className="p-1.5 rounded-full bg-fintech-card border border-fintech-accent/40 text-fintech-accent active:scale-95"
+            title="Upload Broker Reports (MEXEM / IBKR)"
+          >
+            <UploadCloud size={14} />
+          </Link>
           <button
             type="button"
             onClick={() => {
@@ -1697,6 +1705,14 @@ export default function Dashboard() {
               </div>
             )}
           </div>
+          <Link
+            href="/reports"
+            className="flex items-center gap-2 px-4 py-2 rounded-full font-medium transition-all duration-300 border bg-fintech-card border-fintech-accent/40 text-fintech-text hover:bg-fintech-accent/15 hover:border-fintech-accent order-3 sm:order-none"
+            title="Upload MEXEM (IB) Yearly Reports & Find Discrepancies"
+          >
+            <UploadCloud size={15} className="text-fintech-accent" />
+            <span>Upload Files</span>
+          </Link>
           <div className="relative widgets-dropdown-container order-3 sm:order-none">
             <button
               onClick={() => setShowWidgetsDropdown(!showWidgetsDropdown)}

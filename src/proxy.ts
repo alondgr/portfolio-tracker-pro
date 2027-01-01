@@ -5,6 +5,7 @@ import { clerkMiddleware, createRouteMatcher } from '@clerk/nextjs/server';
 // at the handler/data-access layer via `requireAuthenticatedUser()` / `auth()`.
 const isPublicRoute = createRouteMatcher([
   '/',
+  '/reports',
   '/api/health',
   '/api/price',
   '/api/market-data',
@@ -13,7 +14,8 @@ const isPublicRoute = createRouteMatcher([
   '/api/top-market-cap',
   '/api/portfolio',
   '/api/performance',
-  '/api/search'
+  '/api/search',
+  '/api/parse-broker-report'
 ]);
 
 export default clerkMiddleware(async (auth, request) => {
