@@ -1,10 +1,13 @@
 import { NextResponse } from 'next/server';
 import yf from 'yahoo-finance2';
+import { requireAuthenticatedUser } from '@/lib/authGuard';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {
   try {
+    const authResult = await requireAuthenticatedUser();
+    if (!authResult.authorized) return authResult.response;
     const body = await request.json();
     const { symbols, expectedNames } = body;
 

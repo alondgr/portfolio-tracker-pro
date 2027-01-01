@@ -6,6 +6,9 @@ import yf from 'yahoo-finance2';
 import { calculateDividends } from '@/lib/dividends';
 import { computeHoldingMetrics } from '@/lib/portfolioMath';
 import { calculateRSI, extractValidCloses } from '@/lib/rsi';
+import { requireAuthenticatedUser } from '@/lib/authGuard';
+import { evaluateQuoteFreshness, normalizeTradingSession } from '@/lib/marketSession';
+import { parse23HourEquityTick, resolveQuoteTickTimestampIso } from '@/lib/quoteNormalizer';
 
 // Helper to reliably read holdings from database
 async function getHoldings(userId: string) {
@@ -82,8 +85,24 @@ export async function GET() {
 
     const enrichedHoldings = await Promise.all(holdings.map(async (holding: any) => {
       const q = quotesMap[holding.symbol];
-      const currentPrice = q?.regularMarketPrice || holding.avgBuyPrice; 
+      const normalized = q ? parse23HourEquityTick(q) : null;
+      const currentPrice = (normalized && normalized.price > 0)
+        ? normalized.price
+        : (q?.regularMarketPrice || q?.postMarketPrice || holding.avgBuyPrice);
       const name = q?.longName || q?.shortName || holding.symbol;
+      const sessionState = normalized
+        ? (normalized.sessionStatus.state === 'WEEKEND_HOLIDAY_CLOSED'
+            ? 'CLOSED'
+            : normalized.sessionStatus.state === 'DAILY_BREAK'
+              ? 'DAILY_BREAK'
+              : normalized.sessionStatus.state === 'LIVE_REGULAR'
+                ? 'REGULAR'
+                : normalizeTradingSession(q?.market_status ?? q?.marketState))
+        : 'CLOSED';
+      const rawTime = (q && normalized)
+        ? resolveQuoteTickTimestampIso(q, normalized.sessionStatus)
+        : new Date().toISOString();
+      const freshness = evaluateQuoteFreshness(rawTime, sessionState);
       
       let sector = "Unknown";
       let industry = "Unknown";
@@ -109,8 +128,16 @@ export async function GET() {
       const unrealizedPL = marketValue - costBasis;
       const unrealizedPLPercent = costBasis !== 0 ? (unrealizedPL / costBasis) * 100 : 0;
       
-      const dailyChange = q?.regularMarketChange || 0;
-      const dailyChangePct = q?.regularMarketChangePercent || 0;
+      const isOvernightOverride =
+        normalized?.sessionStatus.state === 'LIVE_OVERNIGHT' &&
+        q?.regularMarketPrice != null &&
+        normalized.price !== Number(q.regularMarketPrice);
+      const dailyChange = isOvernightOverride
+        ? normalized!.dailyChange
+        : (q?.regularMarketChange ?? normalized?.dailyChange ?? 0);
+      const dailyChangePct = isOvernightOverride
+        ? normalized!.dailyChangePct
+        : (q?.regularMarketChangePercent ?? normalized?.dailyChangePct ?? 0);
       
       let totalDividendsReceived = 0;
       let dividendHistory: any[] = [];
@@ -174,6 +201,10 @@ export async function GET() {
         exDividendDate,
         dividendDate,
         marketDate: q?.regularMarketTime || null,
+        sessionState,
+        sessionStatus: normalized?.sessionStatus || { state: 'WEEKEND_HOLIDAY_CLOSED', activeTradeDate: new Date().toISOString().slice(0, 10) },
+        isQuoteStale: freshness.isStale,
+        freshnessLabel: freshness.label,
       };
     }));
 
@@ -187,8 +218,9 @@ export async function GET() {
 // POST: Add new holding, add transaction, or delete transaction
 export async function POST(request: Request) {
   try {
-    const { userId } = await auth();
-    if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const authResult = await requireAuthenticatedUser();
+    if (!authResult.authorized) return authResult.response;
+    const { userId } = authResult;
 
     const body = await request.json();
     const { action, symbol, type, quantity, price, date, transactionId } = body;

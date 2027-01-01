@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
 import { prisma } from '@/lib/prisma';
 import yf from 'yahoo-finance2';
+import { requireAuthenticatedUser } from '@/lib/authGuard';
 
 export const dynamic = 'force-dynamic';
 
@@ -96,8 +97,9 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const { userId } = await auth();
-    if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const authResult = await requireAuthenticatedUser();
+    if (!authResult.authorized) return authResult.response;
+    const { userId } = authResult;
 
     const body = await request.json();
     const { action, symbol, id } = body;

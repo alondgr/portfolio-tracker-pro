@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import yf from 'yahoo-finance2';
+import { requireAuthenticatedUser } from '@/lib/authGuard';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,6 +17,9 @@ const CURATED_POOL = [
 
 export async function POST(request: Request) {
   try {
+    const authResult = await requireAuthenticatedUser();
+    if (!authResult.authorized) return authResult.response;
+
     const yahooFinance = new (yf.YahooFinance || yf)();
     
     // Select 15 random stocks from the pool to scan to prevent rate limits
