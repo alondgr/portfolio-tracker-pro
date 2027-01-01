@@ -14,8 +14,7 @@ const isPublicRoute = createRouteMatcher([
   '/api/top-market-cap',
   '/api/portfolio',
   '/api/performance',
-  '/api/search',
-  '/api/parse-broker-report'
+  '/api/search'
 ]);
 
 export default clerkMiddleware(async (auth, request) => {

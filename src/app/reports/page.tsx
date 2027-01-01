@@ -21,9 +21,11 @@ import {
   Scale,
   Wrench,
   Coins,
+  Lock,
 } from 'lucide-react';
 import { useUser, SignUpButton, UserButton } from '@clerk/nextjs';
 import { ParsedBrokerReport } from '@/lib/mexemParser';
+import { parseBrokerReportLocally, LocalParseDiagnostics } from '@/lib/localPdfParser';
 import {
   ManualHoldingSnapshot,
   reconcileBrokerReport,
@@ -34,13 +36,7 @@ import { computeHoldingMetrics } from '@/lib/portfolioMath';
 
 interface StoredReportEntry {
   report: ParsedBrokerReport;
-  diagnostics?: {
-    fileName: string;
-    fileType: string;
-    rawRowCount: number;
-    sectionsDetected: string[];
-    sampleRows: string[];
-  };
+  diagnostics?: LocalParseDiagnostics;
 }
 
 const STORAGE_KEY = 'mexem_broker_reports_v1';
@@ -62,6 +58,8 @@ export default function ReportsPage() {
   const [isDragging, setIsDragging] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  // Privacy default: keep parsed reports in browser tab RAM only (not persisted to disk unless opted in)
+  const [saveLocallyInBrowser, setSaveLocallyInBrowser] = useState(false);
 
   // Strictly READ-ONLY snapshot of manual portfolio for discrepancy comparison
   const [manualHoldings, setManualHoldings] = useState<ManualHoldingSnapshot[]>([]);
@@ -79,7 +77,7 @@ export default function ReportsPage() {
   const [symbolSearch, setSymbolSearch] = useState('');
   const [discFilter, setDiscFilter] = useState<'DISCREPANCIES' | 'ALL' | 'MISSING' | 'MISMATCH' | 'EXTRA' | 'MATCHED'>('DISCREPANCIES');
 
-  // Load saved isolated report layers from localStorage
+  // Load any previously opted-in browser-local reports (only if user explicitly saved locally)
   useEffect(() => {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
@@ -89,6 +87,7 @@ export default function ReportsPage() {
           setStoredReports(parsed);
           setActiveReportId(parsed[0].report.id);
           setShowUploadBox(false);
+          setSaveLocallyInBrowser(true);
         }
       }
     } catch {
@@ -165,13 +164,23 @@ export default function ReportsPage() {
     return `${value > 0 ? '+' : '-'}${formatCurrency(Math.abs(value))}`;
   };
 
-  const persistReports = (next: StoredReportEntry[]) => {
+  const persistReports = (next: StoredReportEntry[], shouldSave: boolean = saveLocallyInBrowser) => {
     setStoredReports(next);
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      if (shouldSave && next.length > 0) {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      } else {
+        localStorage.removeItem(STORAGE_KEY);
+      }
     } catch {
       // ignore quota errors
     }
+  };
+
+  const toggleSaveLocally = () => {
+    const nextSave = !saveLocallyInBrowser;
+    setSaveLocallyInBrowser(nextSave);
+    persistReports(storedReports, nextSave);
   };
 
   const handleFileUpload = async (file: File) => {
@@ -179,25 +188,9 @@ export default function ReportsPage() {
     setUploading(true);
 
     try {
-      const formData = new FormData();
-      formData.append('file', file);
+      // 100% local in-browser parsing — zero bytes leave this device
+      const entry = await parseBrokerReportLocally(file);
 
-      const res = await fetch('/api/parse-broker-report', {
-        method: 'POST',
-        body: formData,
-      });
-
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Could not parse the uploaded report.');
-      }
-
-      const entry: StoredReportEntry = {
-        report: data.report,
-        diagnostics: data.diagnostics,
-      };
-
-      // Replace existing report for same year+filename or prepend newest
       const filtered = storedReports.filter(
         (item) =>
           !(
@@ -206,12 +199,12 @@ export default function ReportsPage() {
           )
       );
       const next = [entry, ...filtered].sort((a, b) => b.report.reportYear - a.report.reportYear);
-      persistReports(next);
+      persistReports(next, saveLocallyInBrowser);
       setActiveReportId(entry.report.id);
       setShowUploadBox(false);
       setActiveTab('chronological');
     } catch (err: any) {
-      setUploadError(err?.message || 'Upload failed.');
+      setUploadError(err?.message || 'Failed to parse report locally.');
     } finally {
       setUploading(false);
     }
@@ -363,17 +356,22 @@ export default function ReportsPage() {
           >
             <ArrowLeft size={14} /> Back to Portfolio Tracker
           </Link>
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="text-3xl md:text-4xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-fintech-accent to-emerald-400">
               Broker Yearly Reports
             </h1>
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-bold">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs font-bold">
+              <Lock size={13} />
+              100% Local In-Browser · Never Uploaded
+            </span>
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-500/10 border border-indigo-500/30 text-indigo-300 text-xs font-bold">
               <ShieldCheck size={14} />
-              Read-Only Layer · Manual Portfolio Untouched
+              Read-Only Layer · Manual Data Untouched
             </span>
           </div>
           <p className="text-sm text-fintech-muted mt-1.5">
-            Drag and drop your MEXEM (Interactive Brokers) yearly Activity Statement PDF or CSV to build an independent chronological ledger and spot discrepancies against your manual entries.
+            Drop your MEXEM (Interactive Brokers) yearly Activity Statement PDF or CSV. Your file is parsed{' '}
+            <strong className="text-emerald-300">entirely inside your browser&apos;s memory</strong>—0 bytes are sent to Vercel, Supabase, GitHub, or any server.
           </p>
         </div>
 
@@ -429,11 +427,34 @@ export default function ReportsPage() {
         </div>
       </div>
 
+      {/* Privacy Storage Mode + Loaded Reports Switcher */}
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6 bg-fintech-card/60 border border-fintech-border/70 rounded-xl px-4 py-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <Lock size={14} className="text-emerald-400 shrink-0" />
+          <span className="text-xs text-slate-300 font-medium">
+            {saveLocallyInBrowser
+              ? 'Saved in this browser’s localStorage only (never synced to any server).'
+              : 'Memory-Only mode active: parsed data lives only in this tab and clears automatically when you close it.'}
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={toggleSaveLocally}
+          className={`px-3 py-1 rounded-lg text-xs font-bold border transition-all shrink-0 ${
+            saveLocallyInBrowser
+              ? 'bg-amber-500/15 border-amber-500/35 text-amber-300 hover:bg-amber-500/25'
+              : 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300 hover:bg-emerald-500/25'
+          }`}
+        >
+          {saveLocallyInBrowser ? 'Switch to Memory-Only (Clear Storage)' : 'Memory-Only (Click to Keep Locally)'}
+        </button>
+      </div>
+
       {/* Saved Reports Switcher Bar */}
       {storedReports.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 mb-6">
           <span className="text-xs font-bold uppercase tracking-wider text-fintech-muted mr-1">
-            Uploaded Layers:
+            Loaded Layers:
           </span>
           {storedReports.map((entry) => {
             const isSelected = activeReport?.id === entry.report.id;
@@ -509,13 +530,13 @@ export default function ReportsPage() {
 
           <h2 className="text-xl font-extrabold text-white">
             {uploading
-              ? 'Parsing MEXEM (IBKR) Activity Statement...'
+              ? 'Parsing locally in your browser...'
               : 'Drop your 2026 MEXEM (IB) Yearly Report here'}
           </h2>
           <p className="text-sm text-fintech-muted mt-2 max-w-xl mx-auto">
             Supports <strong className="text-slate-200">PDF</strong> and{' '}
-            <strong className="text-slate-200">CSV</strong> Activity Statements exported from MEXEM / Interactive Brokers Client Portal. Extracts Trades, Dividends, Withholding Tax &amp; Open Positions into a{' '}
-            <strong className="text-emerald-300">separate read-only layer</strong>—your manual portfolio will never be modified.
+            <strong className="text-slate-200">CSV</strong> Activity Statements exported from MEXEM / Interactive Brokers. Parsed{' '}
+            <strong className="text-emerald-300">100% offline inside your browser</strong>—your file never leaves your computer, and your manual portfolio is never modified.
           </p>
 
           <div className="mt-5 inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-fintech-accent text-white font-bold text-sm shadow-lg hover:bg-blue-600 transition-colors">

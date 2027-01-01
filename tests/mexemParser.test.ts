@@ -5,6 +5,7 @@ import {
   parseMexemCsv,
   parseMexemStatementRows,
 } from '../src/lib/mexemParser';
+import { reconstructPdfRows, redactDiagnosticRow } from '../src/lib/localPdfParser';
 
 test('normalizeBrokerSymbol handles IBKR space-separated share classes', () => {
   assert.strictEqual(normalizeBrokerSymbol('BRK B'), 'BRK-B');
@@ -97,4 +98,21 @@ test('parseMexemCsv parses standard IBKR Activity Statement CSV format', () => {
   assert.strictEqual(report.summary.soldAtProfitTotal, 148);
   assert.strictEqual(report.summary.grossDividendsTotal, 1.25);
   assert.strictEqual(Number(report.summary.netDividendsTotal.toFixed(2)), 0.94);
+});
+
+test('reconstructPdfRows groups items by Y coordinate and redactDiagnosticRow strips PII', () => {
+  const rows = reconstructPdfRows([
+    { str: '120.50', x: 200, y: 500, width: 30 },
+    { str: 'NVDA', x: 40, y: 500.5, width: 25 },
+    { str: '10', x: 120, y: 500, width: 12 },
+    { str: 'AAPL', x: 40, y: 480, width: 25 },
+  ]);
+  assert.strictEqual(rows.length, 2);
+  assert.deepStrictEqual(rows[0], ['NVDA', '10', '120.50']);
+  assert.deepStrictEqual(rows[1], ['AAPL']);
+
+  const redacted = redactDiagnosticRow('Account U12345678 user@example.com TaxID 9876543210');
+  assert.ok(!redacted.includes('U12345678'));
+  assert.ok(!redacted.includes('user@example.com'));
+  assert.ok(!redacted.includes('9876543210'));
 });
