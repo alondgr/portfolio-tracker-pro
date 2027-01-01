@@ -111,8 +111,9 @@ test('reconstructPdfRows groups items by Y coordinate and redactDiagnosticRow st
   assert.deepStrictEqual(rows[0], ['NVDA', '10', '120.50']);
   assert.deepStrictEqual(rows[1], ['AAPL']);
 
-  const redacted = redactDiagnosticRow('Account U12345678 user@example.com TaxID 9876543210');
+  const redacted = redactDiagnosticRow('Account U12345678 user@example.com TaxID 9876543210 Cash 154.123456789');
   assert.ok(!redacted.includes('U12345678'));
   assert.ok(!redacted.includes('user@example.com'));
   assert.ok(!redacted.includes('9876543210'));
+  assert.ok(redacted.includes('154.123456789'), 'Decimal tails should not be falsely redacted');
 });

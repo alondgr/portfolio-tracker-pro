@@ -80,7 +80,7 @@ export function redactDiagnosticRow(line: string): string {
   return line
     .replace(/\bU\d{5,12}\b/g, 'U***REDACTED***')
     .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '[email-redacted]')
-    .replace(/\b\d{9,}\b/g, '[id-redacted]');
+    .replace(/(?<![.\d])\d{9,}(?!\d)/g, '[id-redacted]');
 }
 
 function buildRedactedSampleRows(rows: string[][]): string[] {

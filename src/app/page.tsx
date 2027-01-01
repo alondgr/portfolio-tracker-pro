@@ -15,12 +15,13 @@ import MobileAssetSheet from '@/components/MobileAssetSheet';
 import { 
   Building2, ChevronDown, ChevronUp, LogOut, Search, TrendingDown, TrendingUp, X, Check,
   ArrowUpDown, RefreshCw, Plus, Star, AlertCircle, RefreshCcw, Trash2, Edit2, Eye, EyeOff, Coins, Info, Sparkles,
-  Download, FileSpreadsheet, Copy, ExternalLink, LayoutGrid, BarChart3, SlidersHorizontal, Flame, UploadCloud
+  Download, FileSpreadsheet, FileText, Copy, ExternalLink, LayoutGrid, BarChart3, SlidersHorizontal, Flame, UploadCloud
 } from 'lucide-react';
 import { useUser, SignUpButton, UserButton } from '@clerk/nextjs';
 import { useConversionTimer } from '@/hooks/useConversionTimer';
 import { fetchWithUtcAuth } from '@/lib/marketFetch';
 import { exportPortfolioToCsv, exportPortfolioToExcel, copyPortfolioForGoogleSheets } from '@/lib/exportPortfolio';
+import { exportPortfolioToPdf } from '@/lib/exportPdf';
 import { computeHoldingMetrics } from '@/lib/portfolioMath';
 import { calculatePiggyBankDividends } from '@/lib/dividends';
 import { getRsiSignal } from '@/lib/rsi';
@@ -1917,8 +1918,43 @@ export default function Dashboard() {
                 {showExportDropdown && (
                   <div className="absolute right-0 mt-2 w-64 bg-slate-900 border border-fintech-border rounded-xl shadow-2xl z-50 p-1.5">
                     <div className="px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-fintech-muted border-b border-fintech-border/60 mb-1">
-                      Spreadsheet Export ({selectedCurrency})
+                      Export Report ({selectedCurrency})
                     </div>
+                    <button
+                      onClick={async () => {
+                        setShowExportDropdown(false);
+                        setExportToast('Generating PDF statement...');
+                        try {
+                          await exportPortfolioToPdf({
+                            holdings: sortedHoldings,
+                            allHoldings: dividendHoldingsSource,
+                            watchlist,
+                            aiResults,
+                            selectedCurrency,
+                            convertValue,
+                            totalMarketValue,
+                            totalCostBasis,
+                            totalUnrealizedPL,
+                            totalPortfolioDividends,
+                            totalDailyChange,
+                            avgYield,
+                            isFiltered: selectedPortfolioSymbols.length > 0,
+                          });
+                          setExportToast('PDF statement (.pdf) downloaded!');
+                        } catch (err) {
+                          console.error(err);
+                          setExportToast('Failed to generate PDF');
+                        }
+                        setTimeout(() => setExportToast(null), 3500);
+                      }}
+                      className="w-full flex items-center gap-3 px-3 py-2 text-left text-sm text-slate-200 hover:bg-slate-800 rounded-lg transition-colors"
+                    >
+                      <FileText size={16} className="text-rose-400 shrink-0" />
+                      <div>
+                        <div className="font-medium text-white">PDF Statement (.pdf)</div>
+                        <div className="text-[11px] text-fintech-muted">KPIs, Holdings, Realized P/L &amp; Watchlist</div>
+                      </div>
+                    </button>
                     <button
                       onClick={() => {
                         exportPortfolioToExcel({
@@ -2639,8 +2675,39 @@ export default function Dashboard() {
                 </div>
               )}
 
-              {/* Google Sheets & CSV Quick Row */}
-              <div className="grid grid-cols-2 gap-2">
+              {/* PDF, Google Sheets & CSV Quick Row */}
+              <div className="grid grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  disabled={sortedHoldings.length === 0}
+                  onClick={async () => {
+                    setExportToast('Generating PDF statement...');
+                    try {
+                      await exportPortfolioToPdf({
+                        holdings: sortedHoldings,
+                        allHoldings: dividendHoldingsSource,
+                        watchlist,
+                        aiResults,
+                        selectedCurrency,
+                        convertValue,
+                        totalMarketValue,
+                        totalCostBasis,
+                        totalUnrealizedPL,
+                        totalPortfolioDividends,
+                        totalDailyChange,
+                        avgYield,
+                        isFiltered: selectedPortfolioSymbols.length > 0,
+                      });
+                      setExportToast('PDF statement (.pdf) downloaded!');
+                    } catch {
+                      setExportToast('Failed to generate PDF');
+                    }
+                    setTimeout(() => setExportToast(null), 3500);
+                  }}
+                  className="flex items-center justify-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-950/20 py-2 text-xs font-semibold text-rose-300 disabled:opacity-40"
+                >
+                  <FileText size={14} /> PDF
+                </button>
                 <button
                   type="button"
                   disabled={sortedHoldings.length === 0}
@@ -2663,7 +2730,7 @@ export default function Dashboard() {
                   }}
                   className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900/80 py-2 text-xs font-semibold text-amber-300 disabled:opacity-40"
                 >
-                  <Copy size={14} /> Copy for Sheets
+                  <Copy size={14} /> Sheets
                 </button>
                 <button
                   type="button"

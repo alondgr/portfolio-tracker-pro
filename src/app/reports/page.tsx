@@ -22,10 +22,12 @@ import {
   Wrench,
   Coins,
   Lock,
+  Download,
 } from 'lucide-react';
 import { useUser, SignUpButton, UserButton } from '@clerk/nextjs';
 import { ParsedBrokerReport } from '@/lib/mexemParser';
 import { parseBrokerReportLocally, LocalParseDiagnostics } from '@/lib/localPdfParser';
+import { exportBrokerReportToPdf } from '@/lib/exportPdf';
 import {
   ManualHoldingSnapshot,
   reconcileBrokerReport,
@@ -534,14 +536,14 @@ export default function ReportsPage() {
               : 'Drop your 2026 MEXEM (IB) Yearly Report here'}
           </h2>
           <p className="text-sm text-fintech-muted mt-2 max-w-xl mx-auto">
-            Supports <strong className="text-slate-200">PDF</strong> and{' '}
-            <strong className="text-slate-200">CSV</strong> Activity Statements exported from MEXEM / Interactive Brokers. Parsed{' '}
+            Supports <strong className="text-emerald-300">CSV (Recommended — 100% exact)</strong> and{' '}
+            <strong className="text-slate-200">PDF</strong> Activity Statements exported from MEXEM / Interactive Brokers. Parsed{' '}
             <strong className="text-emerald-300">100% offline inside your browser</strong>—your file never leaves your computer, and your manual portfolio is never modified.
           </p>
 
           <div className="mt-5 inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-fintech-accent text-white font-bold text-sm shadow-lg hover:bg-blue-600 transition-colors">
             <FileText size={16} />
-            Choose PDF or CSV File
+            Choose CSV or PDF File
           </div>
 
           {uploadError && (
@@ -579,27 +581,45 @@ export default function ReportsPage() {
                   Sections detected: {activeReport.sectionsDetected.join(', ') || 'None'}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setActiveTab('discrepancies')}
-                className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-extrabold border transition-all ${
-                  reconciliation.counts.totalDiscrepancies > 0
-                    ? 'bg-amber-500/15 border-amber-500/40 text-amber-300 hover:bg-amber-500/25'
-                    : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
-                }`}
-              >
-                {reconciliation.counts.totalDiscrepancies > 0 ? (
-                  <>
-                    <AlertTriangle size={15} />
-                    {reconciliation.counts.totalDiscrepancies} Discrepancies Found vs Manual
-                  </>
-                ) : (
-                  <>
-                    <CheckCircle2 size={15} />
-                    Zero Discrepancies vs Manual
-                  </>
-                )}
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await exportBrokerReportToPdf({
+                      report: activeReport,
+                      reconciliation,
+                      selectedCurrency,
+                      convertValue,
+                    });
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold border bg-rose-500/15 border-rose-500/40 text-rose-300 hover:bg-rose-500/25 transition-all"
+                  title="Download a clean PDF audit report generated locally in your browser"
+                >
+                  <Download size={14} />
+                  Export PDF
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('discrepancies')}
+                  className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-extrabold border transition-all ${
+                    reconciliation.counts.totalDiscrepancies > 0
+                      ? 'bg-amber-500/15 border-amber-500/40 text-amber-300 hover:bg-amber-500/25'
+                      : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                  }`}
+                >
+                  {reconciliation.counts.totalDiscrepancies > 0 ? (
+                    <>
+                      <AlertTriangle size={15} />
+                      {reconciliation.counts.totalDiscrepancies} Discrepancies Found vs Manual
+                    </>
+                  ) : (
+                    <>
+                      <CheckCircle2 size={15} />
+                      Zero Discrepancies vs Manual
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
 
             {activeReport.warnings.length > 0 && (
